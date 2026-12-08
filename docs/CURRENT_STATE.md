@@ -397,4 +397,4 @@ tools/admin-auth-recovery-check.mjsで認証失効を再現し、修正前に復
 - `tools/embed-browser-check.mjs` を追加し、実ブラウザー（Edge）でX投稿とYouTube iframeがBlog記事と日記の部分更新後に描画されること、390px/1280pxで横溢れがないこと、CSP違反がないことを確認。画像 `.local/review/embed-blog-{1280,390}.png`、`.local/review/embed-diary-1280.png`。
 - Instagramの実reel、TikTok、CodePenは一時検証（`.local/embed-providers-check.mjs`、Git対象外）で変換を確認した。Instagramはiframeまで描画、TikTokはplayer iframeまで生成されたが内容はこの環境で429（rate_limited）、CodePenはiframeまで生成されたがドキュメントは403で、この環境への応答が環境依存のため本番オリジンでの確認が残る。
 
-本番・投稿DBは変更していない。次は対応範囲と検証結果を提示して公開承認を得る。
+2026-12-09 JST、本人が「公開して」と承認。埋め込み変更だけを `a346e4a` の上に載せた `ee36bdc` をmainへpush（`a346e4a..ee36bdc`）。作業ブランチにあったStrata管理パネルの未公開変更11件とmigration 0004はこの公開には含めていない。Pages自動デプロイ後、本番 `/blog/` が `blog.css?v=20261209a` を参照し、配信CSSに `.video-embed-frame` と `.twitter-embed-frame` があること、CSPに各サービスのscript/frame等のホストが含まれること、`/blog/`・`/diary/`・既存公開記事が200、`/admin/` がAccessログインへの302であることを確認。本番の投稿・DBは変更しておらず、実際の埋め込み入り記事は本人が管理画面から作成する。公開・検証まで完了。
