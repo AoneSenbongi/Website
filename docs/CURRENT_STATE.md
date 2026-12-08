@@ -405,3 +405,4 @@ tools/admin-auth-recovery-check.mjsで認証失効を再現し、修正前に復
 
 - 生成する全iframe（note、YouTube、Vimeo、Dailymotion、Spotify、SoundCloud、TikTok embed/v2）に `referrerpolicy="strict-origin-when-cross-origin"` を追加した。サイト全体の `no-referrer` は維持する。
 - 試験に属性確認を追加し、`tools/embed-browser-check.mjs` のfixtureにも本番と同じ `Referrer-Policy: no-referrer` を付けて再検証した。YouTubeのサムネイルと再生ボタンが表示されエラー153が出ないこと、CSP違反なしを確認。画像 `.local/review/embed-blog-390.png`。
+2026-12-09 JST、`f11ae1a` をmainへpush（`7b4b9cc..f11ae1a`）。Pages Production deployment `68f2771e-e50a-42b9-8518-89bb353c4713`（source `f11ae1a`）で配信されることを確認。本番の投稿・DBは変更していない。公開・検証まで完了。
