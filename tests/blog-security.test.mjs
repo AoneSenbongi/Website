@@ -1180,8 +1180,9 @@ test("日記への返信メールは日記のURLを案内し、偽造認証で�
 test("Content-Security-Policy permits KaTeX style attributes only", async () => {
   const response = await request("/blog/");
   const csp = response.headers.get("Content-Security-Policy");
-  assert.match(csp, /style-src 'self'/);
+  assert.match(csp, /style-src 'self' https:\/\/sf16-website-login\.neutral\.ttwstatic\.com;/);
   assert.match(csp, /style-src-attr 'unsafe-inline'/);
-  assert.match(csp, /frame-src https:\/\/challenges\.cloudflare\.com https:\/\/note\.com/);
+  assert.match(csp, /frame-src https:\/\/challenges\.cloudflare\.com https:\/\/note\.com https:\/\/platform\.twitter\.com https:\/\/platform\.x\.com https:\/\/syndication\.twitter\.com https:\/\/www\.youtube-nocookie\.com https:\/\/player\.vimeo\.com https:\/\/open\.spotify\.com https:\/\/w\.soundcloud\.com https:\/\/www\.dailymotion\.com https:\/\/www\.instagram\.com https:\/\/www\.tiktok\.com https:\/\/codepen\.io/);
+  assert.match(csp, /script-src 'self' https:\/\/challenges\.cloudflare\.com https:\/\/static\.cloudflareinsights\.com https:\/\/platform\.x\.com https:\/\/platform\.twitter\.com https:\/\/www\.instagram\.com https:\/\/www\.tiktok\.com https:\/\/static\.codepen\.io https:\/\/sf16-website-login\.neutral\.ttwstatic\.com https:\/\/public\.codepenassets\.com/);
   assert.doesNotMatch(csp, /style-src 'self' 'unsafe-inline'/);
 });

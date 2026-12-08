@@ -6,6 +6,28 @@ const drafts = new Map();
 const state = () => ({ ...history.state, languageSwap: false, diarySwap: true });
 const main = () => document.querySelector("main.diary-shell");
 const slider = () => main()?.querySelector(".diary-slider");
+function loadWidgetScript(src) {
+  const script = document.createElement("script");
+  script.async = true;
+  script.src = src;
+  script.charset = "utf-8";
+  document.head.append(script);
+}
+function refreshEmbedWidgets(root) {
+  if (!root?.querySelector) return;
+  if (root.querySelector("blockquote.twitter-tweet")) {
+    if (window.twttr?.widgets?.load) window.twttr.widgets.load(root);
+    else loadWidgetScript("https://platform.x.com/widgets.js");
+  }
+  if (root.querySelector("blockquote.instagram-media")) {
+    if (window.instgrm?.Embeds?.process) window.instgrm.Embeds.process();
+    else loadWidgetScript("https://www.instagram.com/embed.js");
+  }
+  if (root.querySelector("blockquote.tiktok-embed"))
+    loadWidgetScript("https://www.tiktok.com/embed.js");
+  if (root.querySelector("p.codepen"))
+    loadWidgetScript("https://static.codepen.io/assets/embed/ei.js");
+}
 function mount() {
   observer?.disconnect();
   const root = main(), reader = slider(), current = reader?.querySelector(".is-current");
@@ -15,6 +37,7 @@ function mount() {
   observer.observe(current);
   fit();
   cleanupArticle = initArticle(root);
+  refreshEmbedWidgets(root);
   const draft = drafts.get(root.dataset.slug), form = root.querySelector("#comment-form");
   if (draft && form) {
     for (const [name,value] of Object.entries(draft.values)) form.elements[name].value = value;

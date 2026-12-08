@@ -38,6 +38,10 @@ test("Shared draft images carry the access key and note markup stays out of desc
  const embedded='<iframe class="note-embed" src="https://note.com/embed/notes/n87f9ce040450" height="400"></iframe>\n<script async src="https://note.com/scripts/embed.js"></script>';
  assert.equal(shareMetadata({body:embedded+'\n\n共有する本文'},origin).description,'共有する本文');
 });
+test("X embed markup stays out of share descriptions",()=>{
+ const tweet='<blockquote class="twitter-tweet"><p lang="ja" dir="ltr">埋め込み本文</p>— 山近 (@YamachikaSeiya) <a href="https://x.com/YamachikaSeiya/status/1234567890123456789">2026年11月26日</a></blockquote>\n<script async src="https://platform.x.com/widgets.js" charset="utf-8"></script>';
+ assert.equal(shareMetadata({body:tweet+'\n\n共有する本文'},origin).description,'共有する本文');
+});
 test("The real HTML template emits consistent escaped Open Graph and X cards",async()=>{
  const template=await readFile(new URL('../blog/index.html',import.meta.url),'utf8');
  const env={SITE_ORIGIN:origin,ASSETS:{fetch:async()=>new Response(template)}};

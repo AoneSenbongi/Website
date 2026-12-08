@@ -379,3 +379,22 @@ tools/admin-auth-recovery-check.mjsで認証失効を再現し、修正前に復
 - 行間は本人が「これいいね」と承認した `.article-body` 2.1 / `.diary-words` 2.15、段落 margin 1.8rem、`.note-embed-frame` の `margin: 0 auto 1.25rem` を維持。
 - CSS版・JS版を `20261126m` へ更新。全84試験、`npm run check:worker` が成功。隔離プレビュー（4196）の実ブラウザーで、note iframe 200px／カード197px、数式の上下間隔がほぼ均等、390px/1280pxで横溢れなしを確認。
 - 2026-11-26 JST、本人が「いいです！！！ 公開してください！！！」と承認。`06c44c6` をmainへpush（`707ec80..06c44c6`）。Pages自動デプロイ（Production／`06c44c6`、デプロイID `590a3aa6-b8a4-4cac-90f0-45ac61e53d06`）後、本番 `/blog/` が `blog.css?v=20261126m` を参照し、配信CSSと `dist/blog-ui/blog.css` が空白を除き一致。`.article-body` の `line-height: 2.1`、`p > .katex` の `display:inline-block`／`margin-top:0.1em`、`p:has(> .katex)` の `line-height:1.6`／`margin-bottom:0`、`.note-embed-frame` の `margin: 0 auto 1.25rem` を確認。`/blog/`、`/diary/`、既存公開記事、`/blog/privacy/` は200。本番の投稿・DBは変更していない。公開・検証まで完了。
+
+## 現在の依頼（埋め込みコードの全面対応、公開前）
+
+2026-12-09、本人が「BlogがNoteの埋め込みに対応してようが，Twitterの埋め込みには対応してないっぽい」旨を指摘し、続けて「埋め込みのヤツ全部対応できるようにして欲しい」と依頼。対応範囲は、貼り付けられる埋め込みコードと、URLだけを1行に置く形の両方。任意のHTML/スクリプトの無効化は従来どおり維持する。
+
+- `worker/pages.mjs` の `markdownBody()` を汎用化した。note iframeに加え、X投稿埋め込み（blockquote＋widgets.js）、YouTube・Vimeo・Dailymotion・Spotify・SoundCloud・TikTok embed/v2 のiframe、Instagram・TikTok・CodePenの埋め込みコードを、許可したURL・ID・属性だけから再構築する。表示テーマ等の検証済みdata属性と高さは保持し、トラッキング用クエリや想定外の属性（onload等）は落とす。ローダースクリプトは各サービス1回だけ差し込む。
+- URLだけの自動埋め込みに対応した。YouTube（watch・youtu.be・shorts・music）、X、Instagram、TikTok、Spotify、SoundCloud、CodePen、Vimeo、DailymotionのURLを単独行に置くと埋め込みになる。文中のURLは従来どおりテキスト/リンクのまま。
+- CSP（`worker/index.mjs`）は各サービスのscript-src・frame-src・connect-src・img-srcとTikTok埋め込みCSSの `sf16-website-login.neutral.ttwstatic.com`（style-src）だけを追加した。TikTokとCodePenのローダーが読むチャンクのホスト（`sf16-website-login.neutral.ttwstatic.com`、`public.codepenassets.com`）も含む。`style-src` への `'unsafe-inline'` 追加はしていない。
+- X埋め込みのあるページには `<meta name="twitter:widgets:csp" content="on">` を出す。widgets.jsのCSP検出用インラインstyle生成による違反を避けるため（実ブラウザーで違反の発生を確認してから追加）。
+- CSSは `.embed-frame`（幅100%・下余白1.25rem）、動画系の `.video-embed-frame`（16:9）、X用 `.twitter-embed-frame`（最大550px）、blockquote等のフォールバック表示を追加。CSS/JS版番号を `20261209a` へ更新し、管理画面の本文placeholderにも対応を追記した。
+- 日記の部分更新（fetch＋DOM差し替え）ではインラインのscriptは実行されないため、`blog-ui/diary.js` の `refreshEmbedWidgets()` で、差し替え後にXは `twttr.widgets.load(root)`、Instagramは `instgrm.Embeds.process()`、TikTok/CodePenはローダースクリプトの再読込を行う。
+- 共有カードの説明文からは、埋め込みコードと対応サービスの単独行URLを除くよう `shareMetadata()` も更新した。
+
+検証:
+- 新規試験を含む全89試験と `npm run check:worker` が成功。Markdown試験に各サービスの貼り付けコード・単独行URL・悪性/なりすましURLの無効化、共有説明文の除外、CSP範囲の試験を追加した。
+- `tools/embed-browser-check.mjs` を追加し、実ブラウザー（Edge）でX投稿とYouTube iframeがBlog記事と日記の部分更新後に描画されること、390px/1280pxで横溢れがないこと、CSP違反がないことを確認。画像 `.local/review/embed-blog-{1280,390}.png`、`.local/review/embed-diary-1280.png`。
+- Instagramの実reel、TikTok、CodePenは一時検証（`.local/embed-providers-check.mjs`、Git対象外）で変換を確認した。Instagramはiframeまで描画、TikTokはplayer iframeまで生成されたが内容はこの環境で429（rate_limited）、CodePenはiframeまで生成されたがドキュメントは403で、この環境への応答が環境依存のため本番オリジンでの確認が残る。
+
+本番・投稿DBは変更していない。次は対応範囲と検証結果を提示して公開承認を得る。

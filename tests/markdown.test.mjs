@@ -83,6 +83,83 @@ test("Iframes other than note embeds stay escaped", () => {
   assert.match(html, /<iframe class="note-embed" src="https:\/\/note\.com\/embed\/notes\/n1"/);
   assert.doesNotMatch(html, /<iframe[^>]+onload/i);
 });
+test("Pasted X embeds render as cleaned blockquotes with one widgets loader", () => {
+  const one = '<blockquote class="twitter-tweet" data-theme="dark" data-width="550" data-align="center" data-conversation="none" data-cards="hidden" onload="alert(1)"><p lang="ja" dir="ltr">テスト <a href="https://example.com/@who">@who</a> &amp; 続き</p>— 山近 (@YamachikaSeiya) <a href="https://twitter.com/YamachikaSeiya/status/1234567890123456789?ref_src=twsrc%5Etfw">2026年11月26日</a></blockquote>\n<script async src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>';
+  const two = '<blockquote class="twitter-tweet"><p lang="en" dir="ltr">second</p>— jack (@jack) <a href="https://x.com/jack/status/20">March 21, 2006</a></blockquote><script async src="https://platform.x.com/widgets.js" charset="utf-8"></script>';
+  const body = `前の文。\n\n${one}\n\n${two}\n\n後の文。`;
+  for (const preview of [false, true]) {
+    for (const html of [article({...post, body}, preview), diary({...post, body}, [], preview)]) {
+      assert.match(html, /<div class="twitter-embed-frame"><blockquote class="twitter-tweet" data-theme="dark" data-align="center" data-conversation="none" data-cards="hidden" data-width="550">/);
+      assert.ok(html.includes('<p lang="ja" dir="ltr">テスト @who &amp; 続き</p>'));
+      assert.ok(html.includes('href="https://x.com/YamachikaSeiya/status/1234567890123456789"'));
+      assert.ok(html.includes('href="https://x.com/jack/status/20"'));
+      assert.equal((html.match(/<script async src="https:\/\/platform\.x\.com\/widgets\.js"/g) || []).length, 1);
+      assert.doesNotMatch(html, /onload=|platform\.twitter\.com\/widgets\.js|ref_src=/i);
+      assert.ok(html.includes("前の文。"));
+      assert.ok(html.includes("後の文。"));
+    }
+  }
+});
+test("Blockquotes and iframes other than X embeds stay escaped", () => {
+  const body = '<blockquote class="other"><p>x</p><a href="https://x.com/jack/status/20">status</a></blockquote>\n\n<blockquote class="twitter-tweet"><p>x</p><a href="https://evil.example/jack/status/20">status</a></blockquote>\n\n<blockquote class="twitter-tweet"><p>x</p><a href="https://x.com.evil.example/jack/status/20">status</a></blockquote>\n\n<iframe src="https://platform.twitter.com/embed/Tweet.html?id=20"></iframe>';
+  const html = article({...post, body}, true);
+  assert.ok(html.includes("&lt;blockquote"));
+  assert.ok(html.includes("&lt;iframe"));
+  assert.doesNotMatch(html, /<blockquote class="twitter-tweet"|<iframe[^>]+platform\.twitter/i);
+});
+test("Pasted embeds from major providers render as cleaned embeds", () => {
+  const spotifyId = "4uLU6hMCjMI75M1A2tKUQC";
+  const body = [
+    '<iframe width="560" height="315" src="https://www.youtube.com/embed/dQw4w9WgXcQ?si=tracking123" title="YouTube video player" frameborder="0" allow="autoplay; encrypted-media" onload="alert(1)" allowfullscreen></iframe>',
+    '<iframe src="https://player.vimeo.com/video/123456789?h=0123456789abcdef0123456789abcdef" width="640" height="360" frameborder="0" allowfullscreen></iframe>',
+    `<iframe src="https://open.spotify.com/embed/track/${spotifyId}?utm_source=generator" width="100%" height="352" frameborder="0" allowfullscreen></iframe>`,
+    '<iframe width="100%" height="166" scrolling="no" frameborder="no" src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fsoundcloud.com%2Fsome-user%2Fsome-track&color=%23ff5500&autoplay=false"></iframe>',
+    '<iframe frameborder="0" width="480" height="270" src="https://www.dailymotion.com/embed/video/x8abc12" allowfullscreen></iframe>',
+    '<blockquote class="instagram-media" data-instgrm-permalink="https://www.instagram.com/reel/Cabc123_-XY/"><div><a href="https://www.instagram.com/reel/Cabc123_-XY/?utm_source=ig_web">Instagram</a></div></blockquote><script async src="//www.instagram.com/embed.js"></script>',
+    '<blockquote class="tiktok-embed" cite="https://www.tiktok.com/@some.user/video/7123456789012345678" data-video-id="7123456789012345678"><section><a target="_blank" href="https://www.tiktok.com/@some.user/video/7123456789012345678">@some.user</a></section></blockquote><script async src="https://www.tiktok.com/embed.js"></script>',
+    '<p class="codepen" data-height="300" data-default-tab="html,result" data-slug-hash="AbCdEf1" data-user="some-user" style="height:300px"><span>See the Pen <a href="https://codepen.io/some-user/pen/AbCdEf1">Test</a> on CodePen.</span></p><script async src="https://static.codepen.io/assets/embed/ei.js"></script>',
+  ].join("\n\n");
+  for (const preview of [false, true]) {
+    for (const html of [article({...post, body}, preview), diary({...post, body}, [], preview)]) {
+      assert.ok(html.includes('<div class="video-embed-frame embed-frame"><iframe class="youtube-embed" src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"'));
+      assert.ok(html.includes('src="https://player.vimeo.com/video/123456789?h=0123456789abcdef0123456789abcdef"'));
+      assert.ok(html.includes(`src="https://open.spotify.com/embed/track/${spotifyId}" height="352" style="height:352px"`));
+      assert.ok(html.includes('src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fsoundcloud.com%2Fsome-user%2Fsome-track&visual=true" height="166"'));
+      assert.ok(html.includes('src="https://www.dailymotion.com/embed/video/x8abc12"'));
+      assert.ok(html.includes('<blockquote class="instagram-media" data-instgrm-permalink="https://www.instagram.com/reel/Cabc123_-XY/" data-instgrm-version="14">'));
+      assert.ok(html.includes('<blockquote class="tiktok-embed" cite="https://www.tiktok.com/@some.user/video/7123456789012345678" data-video-id="7123456789012345678">'));
+      assert.ok(html.includes('<p class="codepen" data-height="300" data-default-tab="html,result" data-slug-hash="AbCdEf1" data-user="some-user">'));
+      for (const loader of ["https://www.instagram.com/embed.js", "https://www.tiktok.com/embed.js", "https://static.codepen.io/assets/embed/ei.js"])
+        assert.equal((html.match(new RegExp(loader.replaceAll(".", "\\."), "g")) || []).length, 1, loader);
+      assert.doesNotMatch(html, /onload=|tracking123|utm_source|%23ff5500/i);
+    }
+  }
+});
+test("Bare supported post and track URLs on their own line become embeds", () => {
+  const body = [
+    "https://youtu.be/dQw4w9WgXcQ?si=tracking123",
+    "https://x.com/jack/status/20",
+    "https://www.instagram.com/p/Cabc123_-XY/",
+    "https://www.tiktok.com/@some.user/video/7123456789012345678",
+    "https://open.spotify.com/album/4uLU6hMCjMI75M1A2tKUQC",
+    "https://soundcloud.com/some-user/some-track",
+    "https://codepen.io/some-user/pen/AbCdEf1",
+    "https://vimeo.com/123456789",
+  ].join("\n\n");
+  const html = article({...post, body}, true);
+  assert.ok(html.includes('src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"'));
+  assert.ok(html.includes('<blockquote class="twitter-tweet">'));
+  assert.ok(html.includes('data-instgrm-permalink="https://www.instagram.com/p/Cabc123_-XY/"'));
+  assert.ok(html.includes('data-video-id="7123456789012345678"'));
+  assert.ok(html.includes('src="https://open.spotify.com/embed/album/4uLU6hMCjMI75M1A2tKUQC" height="352"'));
+  assert.ok(html.includes('src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fsoundcloud.com%2Fsome-user%2Fsome-track&visual=true" height="166"'));
+  assert.ok(html.includes('data-slug-hash="AbCdEf1" data-user="some-user"'));
+  assert.ok(html.includes('src="https://player.vimeo.com/video/123456789"'));
+  assert.doesNotMatch(html, /tracking123/);
+  const inline = article({...post, body: "詳しくは https://x.com/jack/status/20 を見てください。"}, true);
+  assert.ok(inline.includes("https://x.com/jack/status/20"));
+  assert.doesNotMatch(inline, /<blockquote class="twitter-tweet">/);
+});
 test("Shared draft articles use keyed media and omit reactions and navigation links", () => {
   const key = "k".repeat(43);
   const photo = "a".repeat(32) + ".jpg";

@@ -51,12 +51,16 @@ const noteScriptPattern =
   /<script\b[^>]*\bsrc\s*=\s*["']https:\/\/note\.com\/scripts\/embed\.js["'][^>]*>\s*<\/script>/gi;
 const noteIframePattern = /<iframe\b([^>]*)>\s*<\/iframe>/gi;
 const noteIframeLinePattern = /^[ \t]*<iframe\b([^>]*)>\s*<\/iframe>[ \t]*$/gim;
-function noteEmbed(attributes) {
+function parseAttributes(attributes) {
   const attrs = {};
   for (const match of attributes.matchAll(
     /([a-z][a-z-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi,
   ))
     attrs[match[1].toLowerCase()] = match[2] ?? match[3] ?? "";
+  return attrs;
+}
+function noteEmbed(attributes) {
+  const attrs = parseAttributes(attributes);
   const id =
     /^https:\/\/note\.com\/embed\/notes\/([a-z0-9]+)\/?$/i.exec(attrs.src || "")?.[1];
   if (!id) return null;
@@ -65,30 +69,400 @@ function noteEmbed(attributes) {
   // note's card is about 200px tall; a fixed 400px iframe leaves a card-sized gap below it.
   return { id, height: Math.min(requested, 200) };
 }
+const twitterScriptPattern =
+  /<script\b[^>]*\bsrc\s*=\s*["']https:\/\/(?:platform\.twitter\.com|platform\.x\.com)\/widgets\.js["'][^>]*>\s*<\/script>/gi;
+const twitterBlockquotePattern = /<blockquote\b([^>]*)>([\s\S]*?)<\/blockquote>/gi;
+function decodeEmbedText(value) {
+  return String(value ?? "")
+    .replace(/<br\b[^>]*>/gi, " ")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (whole, entity) => {
+      const lower = entity.toLowerCase();
+      const named = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+      if (lower in named) return named[lower];
+      const code = lower.startsWith("#x")
+        ? Number.parseInt(lower.slice(2), 16)
+        : Number.parseInt(lower.slice(1), 10);
+      try {
+        return Number.isInteger(code) && code >= 0 && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : whole;
+      } catch {
+        return whole;
+      }
+    })
+    .replace(/\s+/g, " ")
+    .trim();
+}
+function twitterEmbed(attributes, inner) {
+  const attrs = parseAttributes(attributes);
+  if (!(attrs.class || "").split(/\s+/).includes("twitter-tweet")) return null;
+  let screen = "", id = "", dateText = "";
+  for (const match of inner.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    const url = /^https:\/\/(?:www\.)?(?:twitter\.com|x\.com)\/([A-Za-z0-9_]{1,15})\/status(?:es)?\/(\d+)(?:[/?#][^"']*)?$/i.exec(match[1].trim());
+    if (!url) continue;
+    [, screen, id] = url;
+    dateText = decodeEmbedText(match[2]);
+    break;
+  }
+  if (!id) return null;
+  const pMatch = /<p\b([^>]*)>([\s\S]*?)<\/p>/i.exec(inner);
+  const text = pMatch ? decodeEmbedText(pMatch[2]) : "";
+  let author = "";
+  if (pMatch) {
+    const after = inner.slice(pMatch.index + pMatch[0].length);
+    const authorEnd = after.search(/<a\b/i);
+    author = decodeEmbedText(authorEnd >= 0 ? after.slice(0, authorEnd) : after);
+  }
+  const validLang = (value) => (/^[a-z]{2}(?:-[A-Za-z]{2})?$/.test(value || "") ? value : "");
+  const pLang = pMatch ? validLang(parseAttributes(pMatch[1]).lang) : "";
+  const lang = validLang(attrs["data-lang"]) || pLang;
+  const options = [];
+  const allowed = {
+    "data-theme": ["light", "dark"],
+    "data-align": ["center", "left", "right"],
+    "data-conversation": ["all", "none"],
+    "data-cards": ["hidden", "visible"],
+  };
+  for (const [name, values] of Object.entries(allowed))
+    if (values.includes(attrs[name])) options.push(`${name}="${attrs[name]}"`);
+  if (lang && validLang(attrs["data-lang"])) options.push(`data-lang="${lang}"`);
+  const width = /^\d+$/.test(attrs["data-width"] || "") ? Number(attrs["data-width"]) : NaN;
+  if (Number.isInteger(width) && width >= 250 && width <= 550) options.push(`data-width="${width}"`);
+  const href = `https://x.com/${screen}/status/${id}`;
+  const dir = /^(ar|fa|he|ur)(?:-|$)/i.test(lang) ? "rtl" : "ltr";
+  const fallback = `${text ? `<p${lang ? ` lang="${lang}"` : ""} dir="${dir}">${escape(text)}</p>` : ""}${author ? `${escape(author)} ` : ""}<a href="${href}">${escape(dateText || href)}</a>`;
+  return `<blockquote class="twitter-tweet"${options.length ? ` ${options.join(" ")}` : ""}>${fallback}</blockquote>`;
+}
+const instagramScriptPattern =
+  /<script\b[^>]*\bsrc\s*=\s*["'](?:https:)?\/\/(?:www\.)?instagram\.com\/embed\.js["'][^>]*>\s*<\/script>/gi;
+const tiktokScriptPattern =
+  /<script\b[^>]*\bsrc\s*=\s*["']https:\/\/(?:www\.)?tiktok\.com\/embed\.js["'][^>]*>\s*<\/script>/gi;
+const codepenScriptPattern =
+  /<script\b[^>]*\bsrc\s*=\s*["']https:\/\/static\.codepen\.io\/assets\/embed\/ei\.js["'][^>]*>\s*<\/script>/gi;
+const embedLoaderScriptPatterns = [
+  twitterScriptPattern,
+  instagramScriptPattern,
+  tiktokScriptPattern,
+  codepenScriptPattern,
+];
+const embedLoaders = {
+  x: '<script async src="https://platform.x.com/widgets.js" charset="utf-8"></script>',
+  instagram: '<script async src="https://www.instagram.com/embed.js" charset="utf-8"></script>',
+  tiktok: '<script async src="https://www.tiktok.com/embed.js" charset="utf-8"></script>',
+  codepen: '<script async src="https://static.codepen.io/assets/embed/ei.js" charset="utf-8"></script>',
+};
+const codepenParagraphPattern = /<p\b([^>]*)>([\s\S]*?)<\/p>/gi;
+function heightValue(attrs, fallback, min, max) {
+  const height = Number.parseInt(attrs?.height ?? "", 10);
+  return Number.isInteger(height) && height >= min && height <= max ? height : fallback;
+}
+function sizedIframe(className, src, title, height, extra = "") {
+  return `<iframe class="${className}" src="${src}"${height ? ` height="${height}" style="height:${height}px"` : ""} loading="lazy" title="${title}"${extra}></iframe>`;
+}
+function embedUrl(src) {
+  try {
+    const url = new URL(src);
+    return url.protocol === "https:" || url.protocol === "http:" ? url : null;
+  } catch {
+    return null;
+  }
+}
+function pathSegments(url) {
+  return url.pathname.split("/").filter(Boolean);
+}
+function youtubeEmbed(id) {
+  if (!/^[\w-]{11}$/.test(id || "")) return null;
+  return {
+    key: "youtube",
+    frame: "video-embed-frame embed-frame",
+    html: `<iframe class="youtube-embed" src="https://www.youtube-nocookie.com/embed/${id}" title="YouTubeの埋め込み" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`,
+  };
+}
+function youtubeIdFromUrl(url) {
+  const host = url.hostname.toLowerCase();
+  const segments = pathSegments(url);
+  let id = "";
+  if (host === "youtu.be") id = segments[0] || "";
+  else if (["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com"].includes(host)) {
+    if (segments[0] === "watch") id = url.searchParams.get("v") || "";
+    else if (["embed", "shorts", "live"].includes(segments[0])) id = segments[1] || "";
+  }
+  return /^[\w-]{11}$/.test(id) ? id : null;
+}
+function vimeoEmbed(id, hash = "") {
+  if (!/^\d+$/.test(id || "")) return null;
+  const validHash = /^[A-Za-z0-9_-]{6,64}$/.test(hash || "") ? hash : "";
+  return {
+    key: "vimeo",
+    frame: "video-embed-frame embed-frame",
+    html: `<iframe class="vimeo-embed" src="https://player.vimeo.com/video/${id}${validHash ? `?h=${validHash}` : ""}" title="Vimeoの埋め込み" loading="lazy" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`,
+  };
+}
+function vimeoFromUrl(url) {
+  const segments = pathSegments(url);
+  if (url.hostname.toLowerCase() === "player.vimeo.com") {
+    if (segments[0] !== "video") return null;
+    return vimeoEmbed(segments[1], url.searchParams.get("h") || "");
+  }
+  if (!/(^|\.)vimeo\.com$/i.test(url.hostname)) return null;
+  if (/^\d+$/.test(segments[0] || "")) return vimeoEmbed(segments[0], segments[1] || "");
+  if (segments[0] === "channels" && /^\d+$/.test(segments[2] || "")) return vimeoEmbed(segments[2]);
+  return null;
+}
+function spotifyEmbedFromUrl(url, attrs = {}) {
+  if (url.hostname.toLowerCase() !== "open.spotify.com") return null;
+  let segments = pathSegments(url);
+  if (segments[0] === "embed") segments = segments.slice(1);
+  if (/^intl-[a-z]{2}$/i.test(segments[0] || "")) segments = segments.slice(1);
+  const [type, id] = segments;
+  if (!["track", "album", "playlist", "show", "episode"].includes(type) || !/^[A-Za-z0-9]{22}$/.test(id || "")) return null;
+  const height = heightValue(attrs, ["track", "episode"].includes(type) ? 152 : 352, 80, 600);
+  return {
+    key: "spotify",
+    frame: "embed-frame",
+    html: sizedIframe("spotify-embed", `https://open.spotify.com/embed/${type}/${id}`, "Spotifyの埋め込み", height, ' allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"'),
+  };
+}
+function soundcloudTrackUrl(url) {
+  if (!/(^|\.)soundcloud\.com$/i.test(url.hostname)) return null;
+  const segments = pathSegments(url);
+  if (segments.length < 2 || segments.length > 3) return null;
+  if (!segments.every((segment) => /^[\w-]+$/.test(segment))) return null;
+  if (["you", "discover", "stream", "upload", "popular", "charts", "tags", "categories", "settings", "pages", "pro", "basic"].includes(segments[0].toLowerCase())) return null;
+  if (segments.length === 3 && segments[1].toLowerCase() !== "sets") return null;
+  return `https://soundcloud.com/${segments.join("/")}`;
+}
+function soundcloudEmbed(trackUrl, attrs = {}) {
+  if (!trackUrl) return null;
+  const height = heightValue(attrs, pathSegments(new URL(trackUrl)).length === 3 ? 450 : 166, 100, 600);
+  return {
+    key: "soundcloud",
+    frame: "embed-frame",
+    html: sizedIframe("soundcloud-embed", `https://w.soundcloud.com/player/?url=${encodeURIComponent(trackUrl)}&visual=true`, "SoundCloudの埋め込み", height, ' allow="autoplay"'),
+  };
+}
+function soundcloudEmbedFromUrl(url, attrs = {}) {
+  if (url.hostname.toLowerCase() === "w.soundcloud.com") {
+    const target = embedUrl(url.searchParams.get("url") || "");
+    return target ? soundcloudEmbed(soundcloudTrackUrl(target), attrs) : null;
+  }
+  return soundcloudEmbed(soundcloudTrackUrl(url), attrs);
+}
+function dailymotionEmbed(id) {
+  if (!/^[A-Za-z0-9]{4,32}$/.test(id || "")) return null;
+  return {
+    key: "dailymotion",
+    frame: "video-embed-frame embed-frame",
+    html: `<iframe class="dailymotion-embed" src="https://www.dailymotion.com/embed/video/${id}" title="Dailymotionの埋め込み" loading="lazy" allow="autoplay; fullscreen" allowfullscreen></iframe>`,
+  };
+}
+function dailymotionEmbedFromUrl(url) {
+  if (!/(^|\.)dailymotion\.com$/i.test(url.hostname) && url.hostname.toLowerCase() !== "dai.ly") return null;
+  const segments = pathSegments(url);
+  let id = "";
+  if (segments[0] === "embed" && segments[1] === "video") id = segments[2] || "";
+  else if (url.hostname.toLowerCase() === "dai.ly") id = segments[0] || "";
+  else if (segments[0] === "video") id = segments[1] || "";
+  const clean = id.split(/[?#]/)[0];
+  return dailymotionEmbed(clean);
+}
+function instagramEmbed(type, code) {
+  if (!["p", "reel", "tv"].includes(type || "") || !/^[A-Za-z0-9_-]+$/.test(code || "")) return null;
+  const url = `https://www.instagram.com/${type}/${code}/`;
+  return {
+    key: "instagram",
+    loader: "instagram",
+    frame: "embed-frame",
+    html: `<blockquote class="instagram-media" data-instgrm-permalink="${url}" data-instgrm-version="14"><a href="${url}">${url}</a></blockquote>`,
+  };
+}
+function instagramEmbedFromUrl(url) {
+  if (!/(^|\.)instagram\.com$/i.test(url.hostname)) return null;
+  const segments = pathSegments(url);
+  return instagramEmbed((segments[0] || "").toLowerCase(), segments[1] || "");
+}
+function tiktokIframeEmbed(id, attrs = {}) {
+  if (!/^\d+$/.test(id || "")) return null;
+  const height = heightValue(attrs, 720, 400, 900);
+  return {
+    key: "tiktok",
+    frame: "embed-frame",
+    html: sizedIframe("tiktok-embed", `https://www.tiktok.com/embed/v2/${id}`, "TikTokの埋め込み", height),
+  };
+}
+function tiktokEmbed(user, id) {
+  if (!/^\d+$/.test(id || "")) return null;
+  if (!user) return tiktokIframeEmbed(id);
+  if (!/^[\w.]{1,24}$/.test(user)) return null;
+  const href = `https://www.tiktok.com/@${user}/video/${id}`;
+  return {
+    key: "tiktok",
+    loader: "tiktok",
+    frame: "embed-frame",
+    html: `<blockquote class="tiktok-embed" cite="${href}" data-video-id="${id}"><a href="${href}">${href}</a></blockquote>`,
+  };
+}
+function tiktokEmbedFromUrl(url, attrs = {}) {
+  if (!/(^|\.)tiktok\.com$/i.test(url.hostname)) return null;
+  const segments = pathSegments(url).map((segment) => {
+    try { return decodeURIComponent(segment); } catch { return segment; }
+  });
+  if (segments[0] === "embed" && segments[1] === "v2") return tiktokIframeEmbed(segments[2], attrs);
+  if (segments[0]?.startsWith("@") && segments[1] === "video") return tiktokEmbed(segments[0].slice(1), segments[2]);
+  return null;
+}
+function codepenEmbed(user, slug, attrs = {}) {
+  if (!/^[\w-]{1,30}$/.test(user || "") || !/^[A-Za-z0-9]{4,32}$/.test(slug || "")) return null;
+  const height = heightValue(attrs, 300, 200, 800);
+  const tabs = [...new Set((attrs["data-default-tab"] || "").split(",").map((tab) => tab.trim().toLowerCase()).filter((tab) => ["html", "css", "js", "result"].includes(tab)))];
+  const tabAttr = tabs.length ? ` data-default-tab="${tabs.join(",")}"` : "";
+  return {
+    key: "codepen",
+    loader: "codepen",
+    frame: "embed-frame",
+    html: `<p class="codepen" data-height="${height}"${tabAttr} data-slug-hash="${slug}" data-user="${user}"><span><a href="https://codepen.io/${user}/pen/${slug}">See the Pen on CodePen</a></span></p>`,
+  };
+}
+function codepenEmbedFromUrl(url) {
+  if (!/(^|\.)codepen\.io$/i.test(url.hostname)) return null;
+  const segments = pathSegments(url);
+  if (!["pen", "full", "details"].includes(segments[1] || "")) return null;
+  return codepenEmbed(segments[0], segments[2]);
+}
+function xEmbed(screen, id, attrs = "", inner = "") {
+  const html = twitterEmbed(attrs || 'class="twitter-tweet"', inner || `<a href="https://x.com/${screen}/status/${id}">https://x.com/${screen}/status/${id}</a>`);
+  return html ? { key: "x", loader: "x", frame: "twitter-embed-frame", html } : null;
+}
+function xEmbedFromUrl(url) {
+  if (!/(^|\.)(?:twitter\.com|x\.com)$/i.test(url.hostname)) return null;
+  const segments = pathSegments(url);
+  if (segments[1] !== "status" && segments[1] !== "statuses") return null;
+  return xEmbed(segments[0], segments[2]);
+}
+function iframeProviderEmbed(attributes) {
+  const attrs = parseAttributes(attributes);
+  const note = noteEmbed(attributes);
+  if (note) return {
+    key: "note",
+    frame: "note-embed-frame",
+    html: `<iframe class="note-embed" src="https://note.com/embed/notes/${note.id}" height="${note.height}" style="height:${note.height}px" loading="lazy" title="noteの埋め込み"></iframe>`,
+  };
+  const url = embedUrl((attrs.src || "").trim());
+  if (!url || url.protocol !== "https:") return null;
+  const youtube = youtubeIdFromUrl(url);
+  if (youtube) return youtubeEmbed(youtube);
+  const vimeo = vimeoFromUrl(url);
+  if (vimeo) return vimeo;
+  const spotify = spotifyEmbedFromUrl(url, attrs);
+  if (spotify) return spotify;
+  if (url.hostname.toLowerCase() === "w.soundcloud.com") return soundcloudEmbedFromUrl(url, attrs);
+  const dailymotion = dailymotionEmbedFromUrl(url);
+  if (dailymotion) return dailymotion;
+  const tiktok = tiktokEmbedFromUrl(url, attrs);
+  if (tiktok) return tiktok;
+  return null;
+}
+function blockquoteProviderEmbed(attributes, inner) {
+  const attrs = parseAttributes(attributes);
+  const classes = (attrs.class || "").split(/\s+/);
+  if (classes.includes("twitter-tweet")) return xEmbed("", "", attributes, inner);
+  if (classes.includes("instagram-media")) {
+    const permalink = embedUrl(attrs["data-instgrm-permalink"] || "");
+    if (permalink) {
+      const fromPermalink = instagramEmbedFromUrl(permalink);
+      if (fromPermalink) return fromPermalink;
+    }
+    for (const match of inner.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["']/gi)) {
+      const target = embedUrl(match[1]);
+      const embed = target ? instagramEmbedFromUrl(target) : null;
+      if (embed) return embed;
+    }
+    return null;
+  }
+  if (classes.includes("tiktok-embed")) {
+    const cite = embedUrl(attrs.cite || "");
+    if (cite) {
+      const fromCite = tiktokEmbedFromUrl(cite);
+      if (fromCite) return fromCite;
+    }
+    if (/^\d+$/.test(attrs["data-video-id"] || "")) return tiktokIframeEmbed(attrs["data-video-id"]);
+    for (const match of inner.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["']/gi)) {
+      const target = embedUrl(match[1]);
+      const embed = target ? tiktokEmbedFromUrl(target) : null;
+      if (embed) return embed;
+    }
+    return null;
+  }
+  return null;
+}
+function codepenParagraphEmbed(attributes) {
+  const attrs = parseAttributes(attributes);
+  if (!(attrs.class || "").split(/\s+/).includes("codepen")) return null;
+  return codepenEmbed(attrs["data-user"], attrs["data-slug-hash"], attrs);
+}
+function bareUrlEmbed(raw) {
+  const cleaned = String(raw || "").trim().replace(/[。.、]+$/, "").replace(/[.,;:!?]+$/, "");
+  const url = embedUrl(cleaned);
+  if (!url) return null;
+  const host = url.hostname.toLowerCase();
+  const youtube = youtubeIdFromUrl(url);
+  if (youtube) return youtubeEmbed(youtube);
+  const x = xEmbedFromUrl(url);
+  if (x) return x;
+  const instagram = instagramEmbedFromUrl(url);
+  if (instagram) return instagram;
+  const tiktok = tiktokEmbedFromUrl(url);
+  if (tiktok) return tiktok;
+  const spotify = spotifyEmbedFromUrl(url);
+  if (spotify) return spotify;
+  const soundcloud = soundcloudEmbed(soundcloudTrackUrl(url));
+  if (soundcloud) return soundcloud;
+  const codepen = codepenEmbedFromUrl(url);
+  if (codepen) return codepen;
+  const vimeo = vimeoFromUrl(url);
+  if (vimeo) return vimeo;
+  if (host === "dai.ly" || /(^|\.)dailymotion\.com$/i.test(host)) return dailymotionEmbedFromUrl(url);
+  return null;
+}
 export function markdownBody(body, mediaKey = null) {
   const embeds = [];
-  const store = (attributes, block) => {
-    const embed = noteEmbed(attributes);
+  const loadersEmitted = new Set();
+  const store = (embed, block) => {
     if (!embed) return null;
-    const token = `noteembed${crypto.randomUUID().replaceAll("-", "")}${embeds.length}end`;
-    embeds.push({
-      token,
-      block,
-      html: `<iframe class="note-embed" src="https://note.com/embed/notes/${embed.id}" height="${embed.height}" style="height:${embed.height}px" loading="lazy" title="noteの埋め込み"></iframe>`,
-    });
+    const token = `${embed.key || "embed"}${crypto.randomUUID().replaceAll("-", "")}${embeds.length}end`;
+    let html = embed.html;
+    if (embed.loader && embedLoaders[embed.loader] && !loadersEmitted.has(embed.loader)) {
+      loadersEmitted.add(embed.loader);
+      html += embedLoaders[embed.loader];
+    }
+    embeds.push({ token, block, frame: embed.frame || "embed-frame", html });
     return token;
   };
-  const prepared = String(body ?? "")
-    .replace(noteScriptPattern, "")
+  let prepared = String(body ?? "").replace(noteScriptPattern, "");
+  for (const pattern of embedLoaderScriptPatterns) prepared = prepared.replace(pattern, "");
+  prepared = prepared
     .replace(noteIframeLinePattern, (whole, attributes) => {
-      const token = store(attributes, true);
+      const token = store(iframeProviderEmbed(attributes), true);
       return token ? `\n\n${token}\n\n` : whole;
     })
-    .replace(noteIframePattern, (whole, attributes) => store(attributes, false) ?? whole);
+    .replace(noteIframePattern, (whole, attributes) => store(iframeProviderEmbed(attributes), false) ?? whole)
+    .replace(twitterBlockquotePattern, (whole, attributes, inner) => {
+      const token = store(blockquoteProviderEmbed(attributes, inner), true);
+      return token ? `\n\n${token}\n\n` : whole;
+    })
+    .replace(codepenParagraphPattern, (whole, attributes) => {
+      const token = store(codepenParagraphEmbed(attributes), true);
+      return token ? `\n\n${token}\n\n` : whole;
+    })
+    .replace(/^[ \t]*(https?:\/\/[^\s<>"']+)[ \t]*$/gm, (whole, url) => {
+      const token = store(bareUrlEmbed(url), true);
+      return token ? `\n\n${token}\n\n` : whole;
+    });
   let html = markdown.render(prepared);
   for (const embed of embeds) {
     if (embed.block)
-      html = html.split(`<p>${embed.token}</p>`).join(`<div class="note-embed-frame">${embed.html}</div>`);
+      html = html.split(`<p>${embed.token}</p>`).join(`<div class="${embed.frame}">${embed.html}</div>`);
     html = html.split(embed.token).join(embed.html);
   }
   return mediaKey
@@ -148,7 +522,13 @@ export function shareMetadata(post, origin, mediaKey = null) {
       if (token.block && token.nesting === -1) text += " ";
     }
   }
-  visit(markdown.parse(String(post.body || "").replace(noteIframePattern, "").replace(noteScriptPattern, ""), {}));
+  let shareSource = String(post.body || "").replace(noteIframePattern, "").replace(noteScriptPattern, "");
+  for (const pattern of embedLoaderScriptPatterns) shareSource = shareSource.replace(pattern, "");
+  shareSource = shareSource
+    .replace(twitterBlockquotePattern, "")
+    .replace(codepenParagraphPattern, (whole, attributes) => codepenParagraphEmbed(attributes) ? "" : whole)
+    .replace(/^[ \t]*(https?:\/\/[^\s<>"']+)[ \t]*$/gm, (whole, url) => bareUrlEmbed(url) ? "" : whole);
+  visit(markdown.parse(shareSource, {}));
   return {
     type: "article",
     description: [...text.replace(/\s+/g, " ").trim()].slice(0, 160).join("") || (post.kind === "diary" ? "山近晴也の日記。日々のこと、音楽、写真。" : post.title || "山近晴也のBlog"),
@@ -197,7 +577,7 @@ export async function page(
     )
     .replace(
       "</head>",
-      '<link rel="stylesheet" href="/blog-ui/katex/katex.min.css?v=20261126a"><link rel="stylesheet" href="/blog-ui/blog.css?v=20261126m"></head>',
+      '<link rel="stylesheet" href="/blog-ui/katex/katex.min.css?v=20261126a"><link rel="stylesheet" href="/blog-ui/blog.css?v=20261209a"></head>',
     )
     .replace(/<p class="diary-link"[\s\S]*?<\/p>/, "")
     .replace(
@@ -212,7 +592,7 @@ export async function page(
   if (script)
     html = html.replace(
       "</body>",
-      `<script type="module" src="/blog-ui/${script}.js?v=20261126m"></script></body>`,
+      `<script type="module" src="/blog-ui/${script}.js?v=20261209a"></script></body>`,
     );
   const cards = {
     "og:type": type,
@@ -231,7 +611,7 @@ export async function page(
   html = html.replace(/<meta\b[^>]*>/gi, tag => {
     const key = tag.match(/\b(?:name|property)="([^"]+)"/i)?.[1];
     return Object.hasOwn(cards, key) ? "" : tag;
-  }).replace("</head>", () => (noindex ? '<meta name="robots" content="noindex">' : "") + Object.entries(cards).map(([key, value]) =>
+  }).replace("</head>", () => (noindex ? '<meta name="robots" content="noindex">' : "") + (String(main).includes("twitter-tweet") ? '<meta name="twitter:widgets:csp" content="on">' : "") + Object.entries(cards).map(([key, value]) =>
     `<meta ${key.startsWith("og:") ? "property" : "name"}="${key}" content="${escape(value)}">`
   ).join("") + "</head>");
   return new Response(html, {
@@ -286,7 +666,7 @@ export function diary(p, entries = [], preview = false, share = false, mediaKey 
   return `<main class="article-shell diary-shell"${p && !share ? ` data-slug="${escape(p.slug)}"` : ""}>${switcher("diary")}<header class="diary-heading"><h1>日記</h1>${!share && others.length ? `<details class="diary-archive"><summary>ほかの日記</summary><nav class="date-strip" aria-label="日記の日付">${others.map(e => `<a href="${entryPath(e)}">${escape(e.entry_date.replaceAll("-", "."))}</a>`).join("")}</nav></details>` : ""}</header>${preview ? '<p class="preview-caption">下書きプレビュー</p>' : ""}${p ? reader + (preview || share ? "" : interactions(p)) : '<div class="diary-empty"><p>まだ日記はありません。</p></div>'}</main>`;
 }
 export function adminPage() {
-  return `<main class="admin-shell blog-shell"><header class="admin-heading"><h1>書く<span class="heading-dot">.</span></h1><a class="logout-link" href="/cdn-cgi/access/logout">ログアウト ↗</a></header><nav class="editor-tabs" aria-label="管理メニュー"><button type="button" data-tab="blog" aria-pressed="true">記事</button><button type="button" data-tab="diary" aria-pressed="false">日記</button><button type="button" data-tab="comments" aria-pressed="false">コメント<span id="pending-count"></span></button></nav><p id="notice" role="status" aria-live="polite"></p><div id="writing-panel" class="writing-layout"><aside class="writing-sidebar"><button type="button" id="new-post" class="new-entry">＋ 新しく書く</button><div id="posts"></div></aside><section class="writing-editor"><form id="post-form"><input type="hidden" name="kind" value="blog"><header class="editor-heading"><h2 id="editor-title">新しい記事</h2><span id="editor-state"></span></header><div id="blog-fields"><label><span class="visually-hidden">タイトル</span><input class="title-input" name="title" maxlength="160" required placeholder="タイトル"></label><details class="url-setting"><summary>URL</summary><label><span class="visually-hidden">URLの末尾</span><input name="slug" maxlength="80" pattern="[a-z0-9]+(-[a-z0-9]+)*" required placeholder="first-post"></label></details></div><div id="diary-fields" hidden><label class="date-label">日付<input type="date" name="date"></label></div><div id="share-fields" hidden><span class="share-label">限定共有</span><button type="button" id="share-create" class="share-button">共有リンクを作成</button><span id="share-active" hidden><a id="share-url" target="_blank" rel="noopener noreferrer"></a><button type="button" id="share-copy" class="text-button">コピー</button><button type="button" id="share-revoke" class="text-button">無効にする</button></span></div><label><span class="visually-hidden">本文</span><textarea class="body-input" name="body" rows="14" maxlength="20000" required placeholder="Markdownで書く（## 小見出し、**太字**、\\alpha で数式、noteのiframe）"></textarea></label><div class="body-photo-editor"><div><label class="photo-picker" for="body-photo">＋ 本文に写真を追加</label><input class="visually-hidden" id="body-photo" type="file" accept="image/jpeg,image/png,image/webp" multiple><span id="body-photo-state" class="help-text">選んだ写真を本文のカーソル位置に差し込みます。JPEG・PNG・WebP、5MBまで。</span></div></div><div class="photo-editor"><img id="photo-preview" alt="登録する写真" hidden><div><label class="photo-picker" for="photo">＋ 写真を追加</label><input class="visually-hidden" id="photo" type="file" accept="image/jpeg,image/png,image/webp"><button type="button" id="remove-photo" class="text-button" hidden>写真を外す</button></div><p id="photo-state" class="help-text"></p></div><details id="music-fields" hidden><summary>♫ 音楽を添える</summary><label><span class="visually-hidden">音楽のURL</span><input name="music" type="url" placeholder="https://…"></label><label><span class="visually-hidden">曲名</span><input name="song" maxlength="120" placeholder="曲名（任意）"></label></details><div class="editor-actions"><button type="button" id="preview" class="text-button" disabled>プレビュー ↗</button><div><button type="submit" name="action" value="save">保存</button><button type="submit" name="action" value="published" class="primary-button">公開</button></div></div><p id="save-notice" role="status" aria-live="polite"></p></form></section></div><section id="comments-panel" class="moderation-panel" hidden><div class="moderation-heading"><h2>コメント</h2><label><span class="visually-hidden">表示するコメント</span><select id="comment-filter"><option value="pending">承認待ち</option><option value="all">すべて</option></select></label></div><div id="moderation"></div></section></main>`;
+  return `<main class="admin-shell blog-shell"><header class="admin-heading"><h1>書く<span class="heading-dot">.</span></h1><a class="logout-link" href="/cdn-cgi/access/logout">ログアウト ↗</a></header><nav class="editor-tabs" aria-label="管理メニュー"><button type="button" data-tab="blog" aria-pressed="true">記事</button><button type="button" data-tab="diary" aria-pressed="false">日記</button><button type="button" data-tab="comments" aria-pressed="false">コメント<span id="pending-count"></span></button></nav><p id="notice" role="status" aria-live="polite"></p><div id="writing-panel" class="writing-layout"><aside class="writing-sidebar"><button type="button" id="new-post" class="new-entry">＋ 新しく書く</button><div id="posts"></div></aside><section class="writing-editor"><form id="post-form"><input type="hidden" name="kind" value="blog"><header class="editor-heading"><h2 id="editor-title">新しい記事</h2><span id="editor-state"></span></header><div id="blog-fields"><label><span class="visually-hidden">タイトル</span><input class="title-input" name="title" maxlength="160" required placeholder="タイトル"></label><details class="url-setting"><summary>URL</summary><label><span class="visually-hidden">URLの末尾</span><input name="slug" maxlength="80" pattern="[a-z0-9]+(-[a-z0-9]+)*" required placeholder="first-post"></label></details></div><div id="diary-fields" hidden><label class="date-label">日付<input type="date" name="date"></label></div><div id="share-fields" hidden><span class="share-label">限定共有</span><button type="button" id="share-create" class="share-button">共有リンクを作成</button><span id="share-active" hidden><a id="share-url" target="_blank" rel="noopener noreferrer"></a><button type="button" id="share-copy" class="text-button">コピー</button><button type="button" id="share-revoke" class="text-button">無効にする</button></span></div><label><span class="visually-hidden">本文</span><textarea class="body-input" name="body" rows="14" maxlength="20000" required placeholder="Markdownで書く（## 小見出し、**太字**、\\alpha で数式、noteのiframe、対応サービスの埋め込みコードやURL）"></textarea></label><div class="body-photo-editor"><div><label class="photo-picker" for="body-photo">＋ 本文に写真を追加</label><input class="visually-hidden" id="body-photo" type="file" accept="image/jpeg,image/png,image/webp" multiple><span id="body-photo-state" class="help-text">選んだ写真を本文のカーソル位置に差し込みます。JPEG・PNG・WebP、5MBまで。</span></div></div><div class="photo-editor"><img id="photo-preview" alt="登録する写真" hidden><div><label class="photo-picker" for="photo">＋ 写真を追加</label><input class="visually-hidden" id="photo" type="file" accept="image/jpeg,image/png,image/webp"><button type="button" id="remove-photo" class="text-button" hidden>写真を外す</button></div><p id="photo-state" class="help-text"></p></div><details id="music-fields" hidden><summary>♫ 音楽を添える</summary><label><span class="visually-hidden">音楽のURL</span><input name="music" type="url" placeholder="https://…"></label><label><span class="visually-hidden">曲名</span><input name="song" maxlength="120" placeholder="曲名（任意）"></label></details><div class="editor-actions"><button type="button" id="preview" class="text-button" disabled>プレビュー ↗</button><div><button type="submit" name="action" value="save">保存</button><button type="submit" name="action" value="published" class="primary-button">公開</button></div></div><p id="save-notice" role="status" aria-live="polite"></p></form></section></div><section id="comments-panel" class="moderation-panel" hidden><div class="moderation-heading"><h2>コメント</h2><label><span class="visually-hidden">表示するコメント</span><select id="comment-filter"><option value="pending">承認待ち</option><option value="all">すべて</option></select></label></div><div id="moderation"></div></section></main>`;
 }
 export function notificationPage() {
   return `<main class="article-shell notification-shell"><p class="eyebrow">返信通知</p><h1>お知らせの設定</h1><p id="notification-description">メールのリンクから開いてください。</p><p id="notice" role="status" aria-live="polite"></p><button type="button" class="primary-button" id="confirm-notification" hidden>通知を有効にする</button><button type="button" id="unsubscribe-notification" hidden>通知を解除する</button><p><a href="/blog/">← Blog</a></p></main>`;
