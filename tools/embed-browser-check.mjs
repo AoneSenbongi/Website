@@ -40,7 +40,7 @@ const server = createServer(async (req, res) => {
           ? { script: "article", title: blogPost.title, slug: blogPost.slug, ...shareMetadata(blogPost, origin) }
           : { script: "diary", title: entry.entry_date + "の日記", canonical: "/diary/" + entry.entry_date + "/", ...shareMetadata(entry, origin) },
       );
-      res.writeHead(response.status, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": csp });
+      res.writeHead(response.status, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": csp, "Referrer-Policy": "no-referrer" });
       return res.end(await response.text());
     }
     res.writeHead(404); res.end();
@@ -70,6 +70,7 @@ try {
   const youtubeBox = await page.locator(".article-body iframe.youtube-embed").boundingBox();
   assert.ok(youtubeBox && youtubeBox.width > 300, `youtube width ${youtubeBox?.width}`);
   assert.ok(Math.abs(youtubeBox.height / youtubeBox.width - 9 / 16) < 0.05, `youtube aspect ${youtubeBox.height}/${youtubeBox.width}`);
+  assert.equal(await page.locator(".article-body iframe.youtube-embed").getAttribute("referrerpolicy"), "strict-origin-when-cross-origin");
   assert.ok((await page.locator('.article-body iframe[title="X Post"]').getAttribute("src") || "").includes("platform.twitter.com/embed/Tweet.html"));
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.waitForTimeout(1500);

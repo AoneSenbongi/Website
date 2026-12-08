@@ -158,7 +158,7 @@ function heightValue(attrs, fallback, min, max) {
   return Number.isInteger(height) && height >= min && height <= max ? height : fallback;
 }
 function sizedIframe(className, src, title, height, extra = "") {
-  return `<iframe class="${className}" src="${src}"${height ? ` height="${height}" style="height:${height}px"` : ""} loading="lazy" title="${title}"${extra}></iframe>`;
+  return `<iframe class="${className}" src="${src}"${height ? ` height="${height}" style="height:${height}px"` : ""} loading="lazy" title="${title}" referrerpolicy="strict-origin-when-cross-origin"${extra}></iframe>`;
 }
 function embedUrl(src) {
   try {
@@ -176,7 +176,7 @@ function youtubeEmbed(id) {
   return {
     key: "youtube",
     frame: "video-embed-frame embed-frame",
-    html: `<iframe class="youtube-embed" src="https://www.youtube-nocookie.com/embed/${id}" title="YouTubeの埋め込み" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`,
+    html: `<iframe class="youtube-embed" src="https://www.youtube-nocookie.com/embed/${id}" title="YouTubeの埋め込み" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`,
   };
 }
 function youtubeIdFromUrl(url) {
@@ -196,7 +196,7 @@ function vimeoEmbed(id, hash = "") {
   return {
     key: "vimeo",
     frame: "video-embed-frame embed-frame",
-    html: `<iframe class="vimeo-embed" src="https://player.vimeo.com/video/${id}${validHash ? `?h=${validHash}` : ""}" title="Vimeoの埋め込み" loading="lazy" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`,
+    html: `<iframe class="vimeo-embed" src="https://player.vimeo.com/video/${id}${validHash ? `?h=${validHash}` : ""}" title="Vimeoの埋め込み" loading="lazy" allow="autoplay; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`,
   };
 }
 function vimeoFromUrl(url) {
@@ -254,7 +254,7 @@ function dailymotionEmbed(id) {
   return {
     key: "dailymotion",
     frame: "video-embed-frame embed-frame",
-    html: `<iframe class="dailymotion-embed" src="https://www.dailymotion.com/embed/video/${id}" title="Dailymotionの埋め込み" loading="lazy" allow="autoplay; fullscreen" allowfullscreen></iframe>`,
+    html: `<iframe class="dailymotion-embed" src="https://www.dailymotion.com/embed/video/${id}" title="Dailymotionの埋め込み" loading="lazy" allow="autoplay; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`,
   };
 }
 function dailymotionEmbedFromUrl(url) {
@@ -346,7 +346,7 @@ function iframeProviderEmbed(attributes) {
   if (note) return {
     key: "note",
     frame: "note-embed-frame",
-    html: `<iframe class="note-embed" src="https://note.com/embed/notes/${note.id}" height="${note.height}" style="height:${note.height}px" loading="lazy" title="noteの埋め込み"></iframe>`,
+    html: `<iframe class="note-embed" src="https://note.com/embed/notes/${note.id}" height="${note.height}" style="height:${note.height}px" loading="lazy" title="noteの埋め込み" referrerpolicy="strict-origin-when-cross-origin"></iframe>`,
   };
   const url = embedUrl((attrs.src || "").trim());
   if (!url || url.protocol !== "https:") return null;

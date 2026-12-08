@@ -398,3 +398,10 @@ tools/admin-auth-recovery-check.mjsで認証失効を再現し、修正前に復
 - Instagramの実reel、TikTok、CodePenは一時検証（`.local/embed-providers-check.mjs`、Git対象外）で変換を確認した。Instagramはiframeまで描画、TikTokはplayer iframeまで生成されたが内容はこの環境で429（rate_limited）、CodePenはiframeまで生成されたがドキュメントは403で、この環境への応答が環境依存のため本番オリジンでの確認が残る。
 
 2026-12-09 JST、本人が「公開して」と承認。埋め込み変更だけを `a346e4a` の上に載せた `ee36bdc` をmainへpush（`a346e4a..ee36bdc`）。作業ブランチにあったStrata管理パネルの未公開変更11件とmigration 0004はこの公開には含めていない。Pages自動デプロイ後、本番 `/blog/` が `blog.css?v=20261209a` を参照し、配信CSSに `.video-embed-frame` と `.twitter-embed-frame` があること、CSPに各サービスのscript/frame等のホストが含まれること、`/blog/`・`/diary/`・既存公開記事が200、`/admin/` がAccessログインへの302であることを確認。本番の投稿・DBは変更しておらず、実際の埋め込み入り記事は本人が管理画面から作成する。公開・検証まで完了。
+
+## 現在の依頼（YouTubeエラー153の修正、公開前）
+
+2026-12-09、本人が本番のYouTube埋め込みで「動画プレーヤーの設定エラー エラー153」の画面を提示。原因はサイト全体の `Referrer-Policy: no-referrer` でYouTubeプレーヤーが参照元を受け取れないことだった（ローカル検証fixtureは同ヘッダーを付けていなかったため再現しなかった）。
+
+- 生成する全iframe（note、YouTube、Vimeo、Dailymotion、Spotify、SoundCloud、TikTok embed/v2）に `referrerpolicy="strict-origin-when-cross-origin"` を追加した。サイト全体の `no-referrer` は維持する。
+- 試験に属性確認を追加し、`tools/embed-browser-check.mjs` のfixtureにも本番と同じ `Referrer-Policy: no-referrer` を付けて再検証した。YouTubeのサムネイルと再生ボタンが表示されエラー153が出ないこと、CSP違反なしを確認。画像 `.local/review/embed-blog-390.png`。

@@ -122,6 +122,8 @@ test("Pasted embeds from major providers render as cleaned embeds", () => {
   for (const preview of [false, true]) {
     for (const html of [article({...post, body}, preview), diary({...post, body}, [], preview)]) {
       assert.ok(html.includes('<div class="video-embed-frame embed-frame"><iframe class="youtube-embed" src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"'));
+      assert.match(html, /<iframe class="youtube-embed"[^>]*referrerpolicy="strict-origin-when-cross-origin"/);
+      assert.match(html, /<iframe class="spotify-embed"[^>]*referrerpolicy="strict-origin-when-cross-origin"/);
       assert.ok(html.includes('src="https://player.vimeo.com/video/123456789?h=0123456789abcdef0123456789abcdef"'));
       assert.ok(html.includes(`src="https://open.spotify.com/embed/track/${spotifyId}" height="352" style="height:352px"`));
       assert.ok(html.includes('src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fsoundcloud.com%2Fsome-user%2Fsome-track&visual=true" height="166"'));
