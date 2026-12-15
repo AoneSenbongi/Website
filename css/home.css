@@ -2,6 +2,7 @@
 .news-list { margin: 0; max-width: 64rem; }
 .news-list li { display: grid; grid-template-columns: 8rem minmax(0,1fr); gap: 1.5rem; padding: 1rem 0; border-bottom: 1px solid var(--border); }
 .news-date { color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; padding-top: .12rem; }
+.news-list a { overflow-wrap: anywhere; }
 .news-list a:hover { color: var(--accent); }
 @media(max-width:36rem) { .news-list li { grid-template-columns: 1fr; gap: .2rem; } }
 .home-reading { padding-block: 4rem; }

@@ -8,6 +8,7 @@ import {
   diary,
   entryPath,
   shareMetadata,
+  escape,
 } from "./pages.mjs";
 
 const encoder = new TextEncoder(),
@@ -209,6 +210,47 @@ async function readJSON(request) {
     fail(400, "送信形式が不正です。");
   return data;
 }
+async function homeNews(request, env, english) {
+  // A validator for the static file cannot describe the current published posts.
+  const headers = new Headers(request.headers);
+  for (const key of ["if-none-match", "if-modified-since", "range"]) headers.delete(key);
+  const asset = await env.ASSETS.fetch(new Request(request, { headers }));
+  if (asset.status !== 200) return asset;
+  const output = new Headers(asset.headers);
+  for (const key of ["etag", "last-modified", "content-length", "content-encoding"]) output.delete(key);
+  output.set("Cache-Control", "no-store");
+  let posts;
+  try {
+    posts = await rows(env,
+      "SELECT slug,title,published_at FROM posts WHERE kind='blog' AND status='published' AND published_at IS NOT NULL ORDER BY published_at DESC, id DESC");
+  } catch {
+    console.error("Could not load blog news");
+    posts = [];
+  }
+  if (!posts.length) return new Response(asset.body, { headers: output });
+  const html = await asset.text();
+  const lists = /<ul class="news-list">([\s\S]*?)<\/ul>/g;
+  const items = posts.map(post => {
+    const day = new Date(post.published_at + 9 * 3600000).toISOString().slice(0, 10);
+    const title = escape(post.title);
+    const label = english ? "New blog post: " + title : "ブログ「" + title + "」を公開しました。";
+    const link = "/blog/" + encodeURIComponent(post.slug) + "/";
+    return { day, html: `<li><time class="news-date" datetime="${day}">${day.replaceAll("-", ".")}</time><a href="${link}">${label} <span aria-hidden="true">→</span></a></li>` };
+  });
+  for (const [, list] of html.matchAll(lists)) {
+    for (const [item, day] of list.matchAll(/<li><time class="news-date" datetime="([\d-]+)">[\s\S]*?<\/li>/g))
+      items.push({ day, html: item });
+  }
+  items.sort((a, b) => b.day.localeCompare(a.day));
+  let first = true;
+  const body = html.replace(lists, () => {
+    const group = first ? items.slice(0, 3) : items.slice(3);
+    first = false;
+    return '<ul class="news-list">' + group.map(item => item.html).join("") + '</ul>';
+  });
+  return new Response(body, { headers: output });
+}
+
 async function visitor(request, env) {
   const raw = request.headers
     .get("cookie")
@@ -509,6 +551,8 @@ export function createApp({ keyResolver, fetcher = fetch } = {}) {
     const url = new URL(request.url),
       path = url.pathname;
     const dynamic = /^\/(?:blog|diary|admin|api|media)(?:\/|$)/.test(path);
+    if ((path === "/" || path === "/en/") && request.method === "GET" && env.DB)
+      return homeNews(request, env, path === "/en/");
     if (!dynamic) return env.ASSETS.fetch(request);
     if (url.origin !== env.SITE_ORIGIN)
       fail(421, "サイトの正規URLからアクセスしてください。");

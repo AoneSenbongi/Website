@@ -60,6 +60,6 @@ await build({
 });
 await writeFile(path.join(output, "_routes.json"), JSON.stringify({
   version: 1,
-  include: ["/blog", "/blog/*", "/diary", "/diary/*", "/admin", "/admin/*", "/api/*", "/media/*"],
+  include: ["/", "/en/", "/blog", "/blog/*", "/diary", "/diary/*", "/admin", "/admin/*", "/api/*", "/media/*"],
   exclude: [],
 }, null, 2));
