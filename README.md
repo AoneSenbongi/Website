@@ -1,111 +1,49 @@
-Seiya Yamachika — Personal Website
+# 山近晴也の個人サイト
 
-山近晴也のポートフォリオ・研究公開サイトです。
+[サイトを開く](https://yamachikaseiya.com/) · [English README](README_EN.md)
 
-About
+山近晴也の研究発表や制作物を紹介するサイトです。ブラウザーで操作できるデモのほか、ブログと日記も公開しています。
 
-このリポジトリは、山近晴也が開発・運用している個人Webサイトのソースコードです。
+## サイトを見る
 
-このWebサイトは、ポートフォリオとして自身の活動や制作物を紹介するだけでなく、研究成果や技術プロジェクトを公開するためのプラットフォームとしても利用しています。
+- [研究](https://yamachikaseiya.com/research/) — VRやHCIに関する研究、学会発表、発表資料
+- [プロジェクト](https://yamachikaseiya.com/project/) — 制作物の紹介とデモ
+- [ブログ](https://yamachikaseiya.com/blog/)・[日記](https://yamachikaseiya.com/diary/) — 日本語のみ
+- [連絡先](https://yamachikaseiya.com/contact/)
 
-主なコンテンツは以下のとおりです。
+制作中の[4D Viewer](https://yamachikaseiya.com/project/cube/)では、4次元のルービックキューブを3次元でどう見せるかを探っています。[3D → 2D 試作集](https://yamachikaseiya.com/project/cube/3d-2d/)では、立方体を平面に投影したり、展開図に開いたりして、見え方の違いを比べられます。
 
-研究活動・研究成果
-学会発表・発表資料
-技術プロジェクト
-インタラクティブなWebデモ
-プレスリリース・研究関連のお知らせ
-プロフィール・連絡先
-Research
+## ローカルで動かす
 
-VR・HCI・4次元幾何などに関する研究・技術開発を行っています。
+Node.js 24以上を使います。
 
-研究成果や発表資料は、Webサイト上で継続的に公開しています。
-
-Projects
-4D Cube
-
-4次元立方体（テッセラクト）の可視化・投影に関するプロジェクトです。
-
-4次元空間上の立方体を4次元座標として扱い、4次元空間内での回転や変換を行ったうえで、低次元空間へ投影する方法を研究・実装しています。
-
-Webブラウザ上で4次元幾何をインタラクティブに可視化し、4次元空間の構造や投影による変化を確認できるようにすることを目的としています。
-
-インタラクティブデモ：
-https://yamachikaseiya.com/project/cube/3d-2d
-
-Blog
-
-Blogと日記は日本語のみです。このブランチでは、Cloudflare Pages Functions・D1・R2を使う記事・日記の管理、匿名いいね、承認制コメント・返信、任意の返信通知、X共有を追加しています。管理画面と保存APIは管理者認証で保護し、下書きは公開しません。本人のコメントには認証に基づくバッジを付けます。
-
-本番の保存先とCloudflare Accessを準備済みで、Pagesへの反映は公開候補の承認待ちです。初回公開ではメール通知を無効にします。仕様、認証、データの扱い、公開手順は `docs/BLOG_DYNAMIC.md` を参照してください。以前のローカル執筆データは自動移行していません。日記は新しい管理画面から日付ごとに投稿できます。
-
-Newsには主な更新の日付と内容を載せます。トップには直近3件を表示し、過去の更新は同じ場所で開ける形式にします。過去分の日付はGitの更新記録に基づき、学会の開催日や実際の公開日時とは区別します。
-
-トップページは自己紹介、News、About Me、ResearchとBlogの順に表示します。Projectは従来どおりヘッダーから参照できます。
-
-Development
-
-このWebサイトは主に以下の技術を使用して開発しています。
-
-HTML
-CSS
-JavaScript
-
-既存ページとデモは静的ファイルとして配信します。Blogの保存・交流機能はCloudflare Pages Functions、データはD1、写真はR2で扱います。Node.js 24以上は開発とテストに使用します。
-
-Repository Structure
-
-.
-├── index.html
-├── css/
-├── js/
-├── images/
-├── project/
-├── research/
-├── contact/
-└── en/
-
-project/ — 技術プロジェクト
-research/ — 研究関連ページ
-contact/ — 連絡先
-en/ — 英語版ページ
-css/ — スタイルシート
-js/ — JavaScript
-images/ — 画像
-Local Development
-
-リポジトリをクローンしてください。
-
+```sh
 git clone https://github.com/AoneSenbongi/Website.git
 cd Website
+npm ci
+npm run dev
+```
 
-Blogの確認は `npm ci`、`npm run dev` の順に実行し、表示されたローカルURLを開いてください。メールは外部送信せず、ローカルの確認用受信箱へ保存します。既存の静的ページだけなら、静的Webサーバーでも表示できます。
+ターミナルに表示された[プレビュー画面](http://127.0.0.1:4196/__preview/)を開きます。ローカルでの確認中、通知メールは確認用の受信箱に保存され、外部には送信されません。
 
-Open Source Projects
+- `npm test` でテストを実行します。
+- `npm run check:worker` でサイトをビルドし、生成したWorkerの構文を確認します。
 
-Webサイト全体は、個人のポートフォリオ・研究公開サイトとして開発しています。
+## サイトを更新する
 
-その一方で、サイト内で公開している技術プロジェクトについては、実装を公開し、第三者がコードを確認・利用・発展させられるようにすることを目指しています。
+ブログと日記は管理画面から投稿できます。[投稿・公開の手順](docs/PUBLISHING.md)を参照してください。
 
-特に4D Cubeプロジェクトでは、4次元幾何の可視化・投影に関する実装を公開しています。
+| 変更したい箇所 | 編集先 |
+| --- | --- |
+| トップページとお知らせ | [index.html](index.html) |
+| 研究・プロジェクト・連絡先 | [research/](research/)・[project/](project/)・[contact/](contact/) |
+| 英語版のページ | [en/](en/) |
+| 共通のデザイン・動作・画像 | [css/](css/)・[js/](js/)・[images/](images/) |
+| ブログ・日記の画面と操作 | [worker/pages.mjs](worker/pages.mjs)・[blog-ui/](blog-ui/) |
+| 投稿やコメントの処理・データベース定義 | [worker/](worker/)・[migrations/](migrations/) |
 
-Author
+研究ページやデモは静的ファイルとして配信します。ブログと日記はCloudflare Pages上のWorkerで処理し、記事やコメントはD1、写真はR2に保存します。詳しくは[ブログの仕様と構成](docs/BLOG_DYNAMIC.md)を参照してください。
 
-Seiya Yamachika
+## ライセンス
 
-Website: https://yamachikaseiya.com/
-
-GitHub: https://github.com/AoneSenbongi
-
-このプロジェクトのソースコードはMIT Licenseのもとで公開しています。
-特に明記されていない限り、Webサイト上の文章、画像、研究資料、その他のコード以外のコンテンツは、このライセンスの対象外です。
-
-表示テーマ
-
-- Blogのヘッダーも共通のナビゲーション・言語欄・テーマ切り替えを使用します。Blogは日本語のみのため、JPを選択状態、ENを無効表示にします。
-
-- 初回はOSの設定にかかわらずライトモードで表示します。
-- ヘッダーからライト／ダークを切り替えられ、選択はブラウザー内に保存します。
-- ダークモードは日記エディターに合わせ、温かみのある暗色背景とアイボリーの文字・ボタンを使用します。
-- 保存領域が利用できない場合も、そのページ内ではテーマを切り替えられます。
+ソースコードには[MITライセンス](LICENSE)を適用します。別途明記がない限り、文章、画像、研究資料など、コード以外のコンテンツは対象外です。

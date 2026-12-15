@@ -1,95 +1,49 @@
-Seiya Yamachika — Personal Website
+# Seiya Yamachika’s personal website
 
-Personal portfolio and research website of Seiya Yamachika.
+[Visit the site](https://yamachikaseiya.com/en/) · [日本語のREADME](README.md)
 
-About
+This repository contains the source for Seiya Yamachika’s research portfolio, interactive demos, blog, and diary.
 
-This repository contains the source code for my personal website.
+## Explore the site
 
-The website serves not only as a portfolio for presenting my activities and projects, but also as a public platform for sharing research results and technical projects.
+- [Research](https://yamachikaseiya.com/en/research/) — VR and HCI research, conference presentations, and slides
+- [Projects](https://yamachikaseiya.com/en/project/) — project descriptions and interactive demos
+- [Blog](https://yamachikaseiya.com/blog/) and [diary](https://yamachikaseiya.com/diary/) — Japanese only
+- [Contact](https://yamachikaseiya.com/en/contact/)
 
-The website includes:
+[4D Viewer](https://yamachikaseiya.com/en/project/cube/) explores how to display a four-dimensional Rubik’s Cube in three dimensions. The viewer is in development. Try the [3D → 2D prototypes](https://yamachikaseiya.com/en/project/cube/3d-2d/) to compare a cube’s projection with its unfolded net.
 
-Research activities and results
-Conference presentations and materials
-Technical projects
-Interactive web demonstrations
-Press releases and research-related announcements
-Profile and contact information
-Research
+## Run locally
 
-My research and technical development focuses on areas including virtual reality, human-computer interaction, and four-dimensional geometry.
+Use Node.js 24 or later.
 
-Research results and presentation materials are continuously published through the website.
-
-Projects
-4D Cube
-
-A project focused on the visualization and projection of a four-dimensional cube (tesseract).
-
-The project represents the cube using four-dimensional coordinates and explores rotations and transformations within four-dimensional space before projecting the result into lower-dimensional spaces.
-
-The goal is to provide an interactive web-based visualization that allows users to explore the structure of four-dimensional geometry and observe how its appearance changes through projection.
-
-Interactive demonstration:
-https://yamachikaseiya.com/project/cube/3d-2d
-
-Blog
-
-This branch adds an authenticated editor for Blog posts and dated diary entries, anonymous likes, moderated comments and replies, optional email reply notifications, and X sharing using Cloudflare Pages Functions, D1, and R2. Authenticated author comments have an author badge. These features are under local verification and are not deployed to production. Earlier local drafts are not automatically migrated. See docs/BLOG_DYNAMIC.md for setup and security details.
-
-Development
-
-The website is primarily developed using:
-
-HTML
-CSS
-JavaScript
-
-Existing pages and demonstrations remain static. Blog APIs run on Cloudflare Pages Functions, with D1 for data and R2 for photos. Node.js 24 or later is used for development and testing.
-
-Repository Structure
-
-.
-├── index.html
-├── css/
-├── js/
-├── images/
-├── project/
-├── research/
-├── contact/
-└── en/
-
-project/ — Technical projects
-research/ — Research-related pages
-contact/ — Contact information
-en/ — English-language pages
-css/ — Stylesheets
-js/ — JavaScript
-images/ — Images
-Local Development
-
-Clone the repository:
-
+```sh
 git clone https://github.com/AoneSenbongi/Website.git
 cd Website
+npm ci
+npm run dev
+```
 
-Run npm ci and npm run dev for the Blog preview. Preview emails stay in a local outbox and are never sent externally. The existing static pages can also be served with a static web server.
+Open the [preview page](http://127.0.0.1:4196/__preview/) printed in the terminal. The preview stores notification emails in a local inbox without sending them.
 
-Open Source Projects
+- `npm test` runs the tests.
+- `npm run check:worker` builds the site and checks the generated Worker’s syntax.
 
-The website as a whole is developed as a personal portfolio and research publication platform.
+## Update the site
 
-At the same time, technical projects published within the website are developed with the goal of making their implementations publicly inspectable, usable, and extensible by others.
+Use the admin panel to publish blog and diary entries. See the [publishing guide](docs/PUBLISHING.md) (Japanese).
 
-In particular, the 4D Cube project publicly provides implementations related to the visualization and projection of four-dimensional geometry.
+| What to change | Where to edit |
+| --- | --- |
+| Homepage and news | [index.html](index.html) |
+| Research, projects, and contact pages | [research/](research/), [project/](project/), [contact/](contact/) |
+| English pages | [en/](en/) |
+| Shared styles, scripts, and images | [css/](css/), [js/](js/), [images/](images/) |
+| Blog and diary layout and interactions | [worker/pages.mjs](worker/pages.mjs), [blog-ui/](blog-ui/) |
+| Posts, comments, and database schema | [worker/](worker/), [migrations/](migrations/) |
 
-Author
+Research pages and demos are static files. A Worker on Cloudflare Pages handles the blog and diary. D1 stores posts and comments, and R2 stores photos. See the [blog architecture and features](docs/BLOG_DYNAMIC.md) (Japanese).
 
-Seiya Yamachika
+## License
 
-Website: https://yamachikaseiya.com/
-
-GitHub: https://github.com/AoneSenbongi
-
-The source code of this project is licensed under the MIT License. Unless otherwise stated, website content, images, research materials, and other non-code assets are not covered by this license.
+The [MIT License](LICENSE) covers the source code. Unless otherwise stated, text, images, research materials, and other non-code content are excluded.
