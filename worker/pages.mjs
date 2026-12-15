@@ -173,12 +173,21 @@ function embedUrl(src) {
 function pathSegments(url) {
   return url.pathname.split("/").filter(Boolean);
 }
-function youtubeEmbed(id) {
+function youtubeStart(url) {
+  const params = url.searchParams;
+  const raw = params.get("start") ?? params.get("t") ?? new URLSearchParams(url.hash.slice(1)).get("t");
+  if (!raw) return 0;
+  if (/^\d{1,8}$/.test(raw)) return Number(raw);
+  const parts = /^(?:(\d{1,4})h)?(?:(\d{1,6})m)?(?:(\d{1,8})s)?$/i.exec(raw);
+  return parts ? Number(parts[1] || 0) * 3600 + Number(parts[2] || 0) * 60 + Number(parts[3] || 0) : 0;
+}
+function youtubeEmbed(id, url) {
+  const start = youtubeStart(url);
   if (!/^[\w-]{11}$/.test(id || "")) return null;
   return {
     key: "youtube",
     frame: "video-embed-frame embed-frame",
-    html: `<iframe class="youtube-embed" src="https://www.youtube-nocookie.com/embed/${id}" title="YouTubeの埋め込み" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`,
+    html: `<iframe class="youtube-embed" src="https://www.youtube-nocookie.com/embed/${id}${start ? "?start=" + start : ""}" title="YouTubeの埋め込み" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`,
   };
 }
 function youtubeIdFromUrl(url) {
@@ -227,6 +236,10 @@ function spotifyEmbedFromUrl(url, attrs = {}) {
   };
 }
 function soundcloudTrackUrl(url) {
+  if (url.hostname === "api.soundcloud.com") {
+    if (!/^\/(?:tracks|playlists)\/\d+\/?$/.test(url.pathname)) return null;
+    return "https://api.soundcloud.com" + url.pathname;
+  }
   if (!/(^|\.)soundcloud\.com$/i.test(url.hostname)) return null;
   const segments = pathSegments(url);
   if (segments.length < 2 || segments.length > 3) return null;
@@ -237,7 +250,7 @@ function soundcloudTrackUrl(url) {
 }
 function soundcloudEmbed(trackUrl, attrs = {}) {
   if (!trackUrl) return null;
-  const height = heightValue(attrs, pathSegments(new URL(trackUrl)).length === 3 ? 450 : 166, 100, 600);
+  const height = heightValue(attrs, (pathSegments(new URL(trackUrl)).length === 3 || trackUrl.startsWith("https://api.soundcloud.com/playlists/")) ? 450 : 166, 100, 600);
   return {
     key: "soundcloud",
     frame: "embed-frame",
@@ -350,10 +363,10 @@ function iframeProviderEmbed(attributes) {
     frame: "note-embed-frame",
     html: `<iframe class="note-embed" src="https://note.com/embed/notes/${note.id}" height="${note.height}" style="height:${note.height}px" loading="lazy" title="noteの埋め込み" referrerpolicy="strict-origin-when-cross-origin"></iframe>`,
   };
-  const url = embedUrl((attrs.src || "").trim());
+  const url = embedUrl((attrs.src || "").trim().replace(/&amp;/gi, "&"));
   if (!url || url.protocol !== "https:") return null;
   const youtube = youtubeIdFromUrl(url);
-  if (youtube) return youtubeEmbed(youtube);
+  if (youtube) return youtubeEmbed(youtube, url);
   const vimeo = vimeoFromUrl(url);
   if (vimeo) return vimeo;
   const spotify = spotifyEmbedFromUrl(url, attrs);
@@ -409,7 +422,7 @@ function bareUrlEmbed(raw) {
   if (!url) return null;
   const host = url.hostname.toLowerCase();
   const youtube = youtubeIdFromUrl(url);
-  if (youtube) return youtubeEmbed(youtube);
+  if (youtube) return youtubeEmbed(youtube, url);
   const x = xEmbedFromUrl(url);
   if (x) return x;
   const instagram = instagramEmbedFromUrl(url);
@@ -427,9 +440,8 @@ function bareUrlEmbed(raw) {
   if (host === "dai.ly" || /(^|\.)dailymotion\.com$/i.test(host)) return dailymotionEmbedFromUrl(url);
   return null;
 }
-export function markdownBody(body, mediaKey = null) {
+export function markdownBody(body, mediaKey = null, loadersEmitted = new Set()) {
   const embeds = [];
-  const loadersEmitted = new Set();
   const store = (embed, block) => {
     if (!embed) return null;
     const token = `${embed.key || "embed"}${crypto.randomUUID().replaceAll("-", "")}${embeds.length}end`;
@@ -618,7 +630,7 @@ export async function page(
   if (script)
     html = html.replace(
       "</body>",
-      `<script type="module" src="/blog-ui/${script}.js?v=20261209a"></script></body>`,
+      `<script type="module" src="/blog-ui/${script}.js?v=20261215a"></script></body>`,
     );
   const cards = {
     "og:type": type,
@@ -672,10 +684,10 @@ export function musicThumb(music) {
       (u.pathname === "/watch" ? u.searchParams.get("v") : u.pathname.match(/^\/shorts\/([^/]+)/)?.[1]));
   return id && /^[\w-]{11}$/.test(id) ? `https://i.ytimg.com/vi/${id}/hq720.jpg` : null;
 }
-function diaryLeaf(p, latest = false, mediaKey = null) {
+function diaryLeaf(p, latest = false, mediaKey = null, loadersEmitted) {
   const thumb = p.photo ? null : musicThumb(p.music);
   const media = (src) => mediaKey ? src + "?key=" + mediaKey : src;
-  const words = p.body ? markdownBody(p.body, mediaKey) : "";
+  const words = p.body ? markdownBody(p.body, mediaKey, loadersEmitted) : "";
   return `<article class="diary-leaf${p.photo || thumb ? " has-photo" : ""}${thumb ? " has-music-thumb" : ""}">${p.photo ? `<img class="diary-background" src="${media("/media/" + escape(p.photo))}" alt="">` : thumb ? `<img class="diary-background diary-music-thumb" src="${thumb}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}<div class="diary-copy"><div class="diary-date"><div class="diary-date-label"><time datetime="${escape(p.entry_date)}">${escape(p.entry_date.replaceAll("-", "."))}</time>${latest ? '<span class="diary-latest">Latest</span>' : ""}</div>${p.music ? `<a class="music-link" href="${escape(p.music)}" target="_blank" rel="noopener noreferrer"><span class="music-note" aria-hidden="true">♫</span> <span class="music-title">${escape(p.song || "今日の音楽")}</span><span aria-hidden="true">↗</span></a>` : ""}</div>${p.body ? `<div class="diary-words">${words}</div>` : ""}</div></article>`;
 }
 export function diary(p, entries = [], preview = false, share = false, mediaKey = null) {
@@ -684,7 +696,8 @@ export function diary(p, entries = [], preview = false, share = false, mediaKey 
   const index = ordered.findIndex(e => e.id === p?.id);
   const newer = index > 0 ? ordered[index-1] : null;
   const older = index >= 0 ? ordered[index+1] : null;
-  const leaf = entry => entry ? diaryLeaf(entry, entry.id === ordered[0]?.id, share ? mediaKey : null) : "";
+  const loadersEmitted = new Set();
+  const leaf = entry => entry ? diaryLeaf(entry, entry.id === ordered[0]?.id, share ? mediaKey : null, loadersEmitted) : "";
   const arrow = (entry, step, label, symbol) => entry
     ? `<a data-diary-step="${step}" href="${entryPath(entry)}#diary-reader" aria-label="${label}">${symbol}</a>`
     : `<span class="diary-nav-disabled" aria-hidden="true">${symbol}</span>`;

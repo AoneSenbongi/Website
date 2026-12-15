@@ -7,7 +7,9 @@ const state = () => ({ ...history.state, languageSwap: false, diarySwap: true })
 const main = () => document.querySelector("main.diary-shell");
 const slider = () => main()?.querySelector(".diary-slider");
 function loadWidgetScript(src) {
+  if ([...document.scripts].some(script => script.src === src)) return;
   const script = document.createElement("script");
+  script.onerror = () => script.remove();
   script.async = true;
   script.src = src;
   script.charset = "utf-8";
@@ -23,12 +25,29 @@ function refreshEmbedWidgets(root) {
     if (window.instgrm?.Embeds?.process) window.instgrm.Embeds.process();
     else loadWidgetScript("https://www.instagram.com/embed.js");
   }
-  if (root.querySelector("blockquote.tiktok-embed"))
-    loadWidgetScript("https://www.tiktok.com/embed.js");
-  if (root.querySelector("p.codepen"))
-    loadWidgetScript("https://static.codepen.io/assets/embed/ei.js");
+  // These providers can render the new entry without rerunning a global loader.
+  for (const node of root.querySelectorAll("blockquote.tiktok-embed[data-video-id]")) {
+    replaceWidget(node, "https://www.tiktok.com/embed/v2/" + node.dataset.videoId, "TikTok", 720);
+  }
+  for (const node of root.querySelectorAll("p.codepen[data-slug-hash]")) {
+    const { user, slugHash, defaultTab, height } = node.dataset;
+    const url = new URL("https://codepen.io/" + user + "/embed/" + slugHash);
+    if (defaultTab) url.searchParams.set("default-tab", defaultTab);
+    replaceWidget(node, url.href, "CodePen", height);
+  }
 }
-function mount() {
+function replaceWidget(node, src, title, height) {
+  const frame = document.createElement("iframe");
+  frame.src = src;
+  frame.title = title;
+  frame.className = title.toLowerCase() + "-embed";
+  frame.height = height;
+  frame.style.height = height + "px";
+  frame.loading = "lazy";
+  frame.referrerPolicy = "strict-origin-when-cross-origin";
+  node.replaceWith(frame);
+}
+function mount(swapped = false) {
   observer?.disconnect();
   const root = main(), reader = slider(), current = reader?.querySelector(".is-current");
   if (!root || !reader || !current) return;
@@ -37,7 +56,7 @@ function mount() {
   observer.observe(current);
   fit();
   cleanupArticle = initArticle(root);
-  refreshEmbedWidgets(root);
+  if (swapped) refreshEmbedWidgets(root);
   const draft = drafts.get(root.dataset.slug), form = root.querySelector("#comment-form");
   if (draft && form) {
     for (const [name,value] of Object.entries(draft.values)) form.elements[name].value = value;
@@ -96,11 +115,15 @@ async function navigate(href, { step = 0, push = true } = {}) {
     if (!next || !next.querySelector(".diary-slider")) throw Error("日記を読み込めませんでした。");
     if (currentSequence!==sequence) return;
     saveDraft();cleanupArticle();observer?.disconnect();
+    // Initial HTML already runs the provider scripts. Keep pending loaders alive
+    // across swaps and never import a second copy from the fetched document.
+    next.querySelectorAll("script").forEach(script => script.remove());
+    main().querySelectorAll("script[src]").forEach(script => document.head.append(script));
     main().replaceWith(document.importNode(next,true));
     syncHead(target);
     if (push) history.pushState(state(),"",url.href);
     visibleUrl=url.href;
-    mount();
+    mount(true);
     slider().focus({preventScroll:true});
     if (scrollToReader) slider().scrollIntoView({block:"start",behavior:"instant"});
     else window.scrollTo({top:scrollTop,behavior:"instant"});

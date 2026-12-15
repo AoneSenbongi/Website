@@ -218,3 +218,27 @@ test("Markdown examples preserve markup and provider URLs as text", () => {
   assert.ok(html.includes('&lt;details&gt;\nhttps://youtu.be/dQw4w9WgXcQ\n&lt;/details&gt;'));
   assert.doesNotMatch(html, /<iframe/);
 });
+
+test("YouTube keeps validated playback offsets and drops unrelated parameters", () => {
+  for (const [body, start] of [
+    ["https://youtu.be/dQw4w9WgXcQ?t=90&si=tracking", 90],
+    ["https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1h2m3s", 3723],
+    ['<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ?si=tracking&amp;start=45"></iframe>', 45],
+    ["https://youtu.be/dQw4w9WgXcQ?t=-1", 0],
+  ]) {
+    const html = article({...post,body}, true);
+    assert.ok(html.includes('src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ' + (start ? "?start=" + start : "") + '"'));
+    assert.doesNotMatch(html, /tracking/);
+  }
+});
+
+test("SoundCloud widgets retain API track and playlist URLs", () => {
+  for (const kind of ["tracks", "playlists"]) {
+    const target = encodeURIComponent("https://api.soundcloud.com/" + kind + "/123456");
+    const body = '<iframe src="https://w.soundcloud.com/player/?url=' + target + '&amp;color=red"></iframe>';
+    const html = diary({...post,body}, [], true);
+    assert.ok(html.includes("player/?url=" + target + '&visual=true" height="' + (kind === "tracks" ? 166 : 450) + '"'));
+  }
+  const body = "https://api.soundcloud.com/tracks/not-a-number";
+  assert.doesNotMatch(article({...post,body}, true), /class="soundcloud-embed"/);
+});
