@@ -182,3 +182,63 @@ test("KaTeX positioning styles survive the page template cleanup", async () => {
     assert.match(html, /style="top:-/);
   }
 });
+
+test("Author HTML mixes with Markdown in article and diary bodies", () => {
+  const body = [
+    '<details open>',
+    '<summary><ruby>漢字<rt>かんじ</rt></ruby></summary>',
+    '**太字**と<mark>強調</mark>、H<sub>2</sub>O',
+    '<div style="text-align: center"><span style="color: #b22; font-size: 1.2em">赤</span></div>',
+    '</details>',
+    '<table><tr><td>項目</td></tr></table>',
+  ].join("\n");
+  for (const preview of [false, true]) {
+    for (const html of [article({...post,body}, preview), diary({...post,body}, [], preview)]) {
+      assert.ok(html.includes('<details open="open"><summary><ruby>漢字<rt>かんじ</rt></ruby></summary>'));
+      assert.ok(html.includes('<strong>太字</strong>と<mark>強調</mark>、H<sub>2</sub>O'));
+      assert.ok(html.includes('<div style="text-align:center"><span style="color:#b22;font-size:1.2em">赤</span></div></details>'));
+      assert.ok(html.includes('<table><tr><td>項目</td></tr></table>'));
+    }
+  }
+});
+
+test("Only permitted author attributes and styles are emitted", () => {
+  const body = '<span onclick="run()" style="color:red;position:fixed;background-color:url(x)">色</span> <a href="javascript:run()">無効</a> <a href="https://example.com">有効</a>\n\n</div>\n<details>本文';
+  const html = article({...post,body}, true);
+  assert.ok(html.includes('<span style="color:red">色</span> <a>無効</a> <a href="https://example.com">有効</a>'));
+  assert.ok(html.includes('&lt;/div&gt;'));
+  assert.ok(html.includes('<details>本文</details>'));
+});
+
+test("Markdown examples preserve markup and provider URLs as text", () => {
+  const body = '`<mark>例</mark>`\n\n`<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>`\n\n~~~html\n<details>\nhttps://youtu.be/dQw4w9WgXcQ\n</details>\n~~~';
+  const html = article({...post,body}, true);
+  assert.ok(html.includes('<code>&lt;mark&gt;例&lt;/mark&gt;</code>'));
+  assert.ok(html.includes('<code>&lt;iframe'));
+  assert.ok(html.includes('&lt;details&gt;\nhttps://youtu.be/dQw4w9WgXcQ\n&lt;/details&gt;'));
+  assert.doesNotMatch(html, /<iframe/);
+});
+
+test("YouTube keeps validated playback offsets and drops unrelated parameters", () => {
+  for (const [body, start] of [
+    ["https://youtu.be/dQw4w9WgXcQ?t=90&si=tracking", 90],
+    ["https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1h2m3s", 3723],
+    ['<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ?si=tracking&amp;start=45"></iframe>', 45],
+    ["https://youtu.be/dQw4w9WgXcQ?t=-1", 0],
+  ]) {
+    const html = article({...post,body}, true);
+    assert.ok(html.includes('src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ' + (start ? "?start=" + start : "") + '"'));
+    assert.doesNotMatch(html, /tracking/);
+  }
+});
+
+test("SoundCloud widgets retain API track and playlist URLs", () => {
+  for (const kind of ["tracks", "playlists"]) {
+    const target = encodeURIComponent("https://api.soundcloud.com/" + kind + "/123456");
+    const body = '<iframe src="https://w.soundcloud.com/player/?url=' + target + '&amp;color=red"></iframe>';
+    const html = diary({...post,body}, [], true);
+    assert.ok(html.includes("player/?url=" + target + '&visual=true" height="' + (kind === "tracks" ? 166 : 450) + '"'));
+  }
+  const body = "https://api.soundcloud.com/tracks/not-a-number";
+  assert.doesNotMatch(article({...post,body}, true), /class="soundcloud-embed"/);
+});

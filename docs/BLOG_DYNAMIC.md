@@ -69,3 +69,20 @@ Node.js 24以上を開発・試験に使用する。本番の実行環境はClou
 5. `npm run dev` を起動したまま別の端末で `node tools/body-photo-browser-check.mjs` を実行すると、本文への写真挿入、保存、開き直し、公開、`/media/` の取得までを確認し、`.local/review/body-photo-admin-{1280,390}.png` に管理画面を保存する。ポートは `BLOG_PREVIEW_PORT` に合わせる。
 
 本番の静的アセットの配信先はリポジトリ直下から `dist` に変更する必要がある。現在のCloudflareのビルド設定を確認してから切り替える。記事・コメント・画像のバックアップとメール暗号化鍵の保管方法も公開前に決める。暗号化鍵を失うと登録メールを復号できない。
+
+## 本文でHTMLを使う
+
+ブログ・日記の本文にMarkdownと一緒に直接書けます。折りたたみや表などの開始・終了タグは行頭に置きます。
+
+```html
+<details>
+<summary>解説を読む</summary>
+
+**重要**な箇所を<mark>強調</mark>します。
+<ruby>明日<rt>あした</rt></ruby>の予定です。
+
+<div style="text-align:center"><span style="color:#b33;font-size:1.2em">お知らせ</span></div>
+</details>
+```
+
+文字装飾、表、リスト、リンク、サイト内画像などに対応します。利用できるタグと装飾は worker/body-html.mjs に定義しています。任意のスクリプト、イベント属性、外部CSSは使用できません。HTMLの例を文字として見せるにはMarkdownのバッククォートかコードブロックで囲みます。
