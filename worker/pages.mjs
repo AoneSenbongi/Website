@@ -1,7 +1,9 @@
+import { installBodyHtml } from "./body-html.mjs";
 import MarkdownIt from "markdown-it";
 import katex from "katex";
 
 const markdown = new MarkdownIt({ html: false, breaks: true });
+installBodyHtml(markdown);
 const latexChar = /[A-Za-z0-9+\-/=()[\]|!?,.:;'~^_%]/;
 const wideChar = /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]/;
 function scanLatex(src, pos, posMax) {
@@ -439,7 +441,27 @@ export function markdownBody(body, mediaKey = null) {
     embeds.push({ token, block, frame: embed.frame || "embed-frame", html });
     return token;
   };
-  let prepared = String(body ?? "").replace(noteScriptPattern, "");
+  // Keep code examples out of the provider-specific preprocessing.
+  const source = String(body ?? "").replace(/\r\n?/g, "\n");
+  const lines = source.split("\n");
+  const protectedCode = new Map();
+  const prefix = crypto.randomUUID().replaceAll("-", "");
+  const tokens = [];
+  markdown.block.parse(source, markdown, {}, tokens);
+  for (const token of tokens) {
+    if (token.type !== "fence" && token.type !== "code_block") continue;
+    const [start, end] = token.map;
+    for (let i = start; i < end; i++) {
+      const key = prefix + i;
+      protectedCode.set(key, lines[i]);
+      lines[i] = key;
+    }
+  }
+  let prepared = lines.join("\n").replace(/(?<!\x60)(\x60+)(?!\x60)([^\n]*?)(?<!\x60)\1(?!\x60)/g, span => {
+    const key = prefix + "c" + protectedCode.size + "end";
+    protectedCode.set(key, span);
+    return key;
+  }).replace(noteScriptPattern, "");
   for (const pattern of embedLoaderScriptPatterns) prepared = prepared.replace(pattern, "");
   prepared = prepared
     .replace(noteIframeLinePattern, (whole, attributes) => {
@@ -459,7 +481,11 @@ export function markdownBody(body, mediaKey = null) {
       const token = store(bareUrlEmbed(url), true);
       return token ? `\n\n${token}\n\n` : whole;
     });
-  let html = markdown.render(prepared);
+  if (protectedCode.size)
+    prepared = prepared.replace(new RegExp(prefix + "(?:c[0-9]+end|[0-9]+)", "g"), key => protectedCode.get(key));
+  const env = { bodyTags: [] };
+  let html = markdown.render(prepared, env);
+  html += env.bodyTags.reverse().map(tag => "</" + tag + ">").join("");
   for (const embed of embeds) {
     if (embed.block)
       html = html.split(`<p>${embed.token}</p>`).join(`<div class="${embed.frame}">${embed.html}</div>`);
@@ -666,7 +692,7 @@ export function diary(p, entries = [], preview = false, share = false, mediaKey 
   return `<main class="article-shell diary-shell"${p && !share ? ` data-slug="${escape(p.slug)}"` : ""}>${switcher("diary")}<header class="diary-heading"><h1>日記</h1>${!share && others.length ? `<details class="diary-archive"><summary>ほかの日記</summary><nav class="date-strip" aria-label="日記の日付">${others.map(e => `<a href="${entryPath(e)}">${escape(e.entry_date.replaceAll("-", "."))}</a>`).join("")}</nav></details>` : ""}</header>${preview ? '<p class="preview-caption">下書きプレビュー</p>' : ""}${p ? reader + (preview || share ? "" : interactions(p)) : '<div class="diary-empty"><p>まだ日記はありません。</p></div>'}</main>`;
 }
 export function adminPage() {
-  return `<main class="admin-shell blog-shell"><header class="admin-heading"><h1>書く<span class="heading-dot">.</span></h1><a class="logout-link" href="/cdn-cgi/access/logout">ログアウト ↗</a></header><nav class="editor-tabs" aria-label="管理メニュー"><button type="button" data-tab="blog" aria-pressed="true">記事</button><button type="button" data-tab="diary" aria-pressed="false">日記</button><button type="button" data-tab="comments" aria-pressed="false">コメント<span id="pending-count"></span></button></nav><p id="notice" role="status" aria-live="polite"></p><div id="writing-panel" class="writing-layout"><aside class="writing-sidebar"><button type="button" id="new-post" class="new-entry">＋ 新しく書く</button><div id="posts"></div></aside><section class="writing-editor"><form id="post-form"><input type="hidden" name="kind" value="blog"><header class="editor-heading"><h2 id="editor-title">新しい記事</h2><span id="editor-state"></span></header><div id="blog-fields"><label><span class="visually-hidden">タイトル</span><input class="title-input" name="title" maxlength="160" required placeholder="タイトル"></label><details class="url-setting"><summary>URL</summary><label><span class="visually-hidden">URLの末尾</span><input name="slug" maxlength="80" pattern="[a-z0-9]+(-[a-z0-9]+)*" required placeholder="first-post"></label></details></div><div id="diary-fields" hidden><label class="date-label">日付<input type="date" name="date"></label></div><div id="share-fields" hidden><span class="share-label">限定共有</span><button type="button" id="share-create" class="share-button">共有リンクを作成</button><span id="share-active" hidden><a id="share-url" target="_blank" rel="noopener noreferrer"></a><button type="button" id="share-copy" class="text-button">コピー</button><button type="button" id="share-revoke" class="text-button">無効にする</button></span></div><label><span class="visually-hidden">本文</span><textarea class="body-input" name="body" rows="14" maxlength="20000" required placeholder="Markdownで書く（## 小見出し、**太字**、\\alpha で数式、noteのiframe、対応サービスの埋め込みコードやURL）"></textarea></label><div class="body-photo-editor"><div><label class="photo-picker" for="body-photo">＋ 本文に写真を追加</label><input class="visually-hidden" id="body-photo" type="file" accept="image/jpeg,image/png,image/webp" multiple><span id="body-photo-state" class="help-text">選んだ写真を本文のカーソル位置に差し込みます。JPEG・PNG・WebP、5MBまで。</span></div></div><div class="photo-editor"><img id="photo-preview" alt="登録する写真" hidden><div><label class="photo-picker" for="photo">＋ 写真を追加</label><input class="visually-hidden" id="photo" type="file" accept="image/jpeg,image/png,image/webp"><button type="button" id="remove-photo" class="text-button" hidden>写真を外す</button></div><p id="photo-state" class="help-text"></p></div><details id="music-fields" hidden><summary>♫ 音楽を添える</summary><label><span class="visually-hidden">音楽のURL</span><input name="music" type="url" placeholder="https://…"></label><label><span class="visually-hidden">曲名</span><input name="song" maxlength="120" placeholder="曲名（任意）"></label></details><div class="editor-actions"><button type="button" id="preview" class="text-button" disabled>プレビュー ↗</button><div><button type="submit" name="action" value="save">保存</button><button type="submit" name="action" value="published" class="primary-button">公開</button></div></div><p id="save-notice" role="status" aria-live="polite"></p></form></section></div><section id="comments-panel" class="moderation-panel" hidden><div class="moderation-heading"><h2>コメント</h2><label><span class="visually-hidden">表示するコメント</span><select id="comment-filter"><option value="pending">承認待ち</option><option value="all">すべて</option></select></label></div><div id="moderation"></div></section></main>`;
+  return `<main class="admin-shell blog-shell"><header class="admin-heading"><h1>書く<span class="heading-dot">.</span></h1><a class="logout-link" href="/cdn-cgi/access/logout">ログアウト ↗</a></header><nav class="editor-tabs" aria-label="管理メニュー"><button type="button" data-tab="blog" aria-pressed="true">記事</button><button type="button" data-tab="diary" aria-pressed="false">日記</button><button type="button" data-tab="comments" aria-pressed="false">コメント<span id="pending-count"></span></button></nav><p id="notice" role="status" aria-live="polite"></p><div id="writing-panel" class="writing-layout"><aside class="writing-sidebar"><button type="button" id="new-post" class="new-entry">＋ 新しく書く</button><div id="posts"></div></aside><section class="writing-editor"><form id="post-form"><input type="hidden" name="kind" value="blog"><header class="editor-heading"><h2 id="editor-title">新しい記事</h2><span id="editor-state"></span></header><div id="blog-fields"><label><span class="visually-hidden">タイトル</span><input class="title-input" name="title" maxlength="160" required placeholder="タイトル"></label><details class="url-setting"><summary>URL</summary><label><span class="visually-hidden">URLの末尾</span><input name="slug" maxlength="80" pattern="[a-z0-9]+(-[a-z0-9]+)*" required placeholder="first-post"></label></details></div><div id="diary-fields" hidden><label class="date-label">日付<input type="date" name="date"></label></div><div id="share-fields" hidden><span class="share-label">限定共有</span><button type="button" id="share-create" class="share-button">共有リンクを作成</button><span id="share-active" hidden><a id="share-url" target="_blank" rel="noopener noreferrer"></a><button type="button" id="share-copy" class="text-button">コピー</button><button type="button" id="share-revoke" class="text-button">無効にする</button></span></div><label><span class="visually-hidden">本文</span><textarea class="body-input" name="body" rows="14" maxlength="20000" required placeholder="Markdown・HTMLで書く（<mark>強調</mark>、## 小見出し、**太字**、\\alpha で数式、noteのiframe、対応サービスの埋め込みコードやURL）"></textarea></label><div class="body-photo-editor"><div><label class="photo-picker" for="body-photo">＋ 本文に写真を追加</label><input class="visually-hidden" id="body-photo" type="file" accept="image/jpeg,image/png,image/webp" multiple><span id="body-photo-state" class="help-text">選んだ写真を本文のカーソル位置に差し込みます。JPEG・PNG・WebP、5MBまで。</span></div></div><div class="photo-editor"><img id="photo-preview" alt="登録する写真" hidden><div><label class="photo-picker" for="photo">＋ 写真を追加</label><input class="visually-hidden" id="photo" type="file" accept="image/jpeg,image/png,image/webp"><button type="button" id="remove-photo" class="text-button" hidden>写真を外す</button></div><p id="photo-state" class="help-text"></p></div><details id="music-fields" hidden><summary>♫ 音楽を添える</summary><label><span class="visually-hidden">音楽のURL</span><input name="music" type="url" placeholder="https://…"></label><label><span class="visually-hidden">曲名</span><input name="song" maxlength="120" placeholder="曲名（任意）"></label></details><div class="editor-actions"><button type="button" id="preview" class="text-button" disabled>プレビュー ↗</button><div><button type="submit" name="action" value="save">保存</button><button type="submit" name="action" value="published" class="primary-button">公開</button></div></div><p id="save-notice" role="status" aria-live="polite"></p></form></section></div><section id="comments-panel" class="moderation-panel" hidden><div class="moderation-heading"><h2>コメント</h2><label><span class="visually-hidden">表示するコメント</span><select id="comment-filter"><option value="pending">承認待ち</option><option value="all">すべて</option></select></label></div><div id="moderation"></div></section></main>`;
 }
 export function notificationPage() {
   return `<main class="article-shell notification-shell"><p class="eyebrow">返信通知</p><h1>お知らせの設定</h1><p id="notification-description">メールのリンクから開いてください。</p><p id="notice" role="status" aria-live="polite"></p><button type="button" class="primary-button" id="confirm-notification" hidden>通知を有効にする</button><button type="button" id="unsubscribe-notification" hidden>通知を解除する</button><p><a href="/blog/">← Blog</a></p></main>`;

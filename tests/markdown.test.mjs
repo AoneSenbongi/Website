@@ -182,3 +182,39 @@ test("KaTeX positioning styles survive the page template cleanup", async () => {
     assert.match(html, /style="top:-/);
   }
 });
+
+test("Author HTML mixes with Markdown in article and diary bodies", () => {
+  const body = [
+    '<details open>',
+    '<summary><ruby>漢字<rt>かんじ</rt></ruby></summary>',
+    '**太字**と<mark>強調</mark>、H<sub>2</sub>O',
+    '<div style="text-align: center"><span style="color: #b22; font-size: 1.2em">赤</span></div>',
+    '</details>',
+    '<table><tr><td>項目</td></tr></table>',
+  ].join("\n");
+  for (const preview of [false, true]) {
+    for (const html of [article({...post,body}, preview), diary({...post,body}, [], preview)]) {
+      assert.ok(html.includes('<details open="open"><summary><ruby>漢字<rt>かんじ</rt></ruby></summary>'));
+      assert.ok(html.includes('<strong>太字</strong>と<mark>強調</mark>、H<sub>2</sub>O'));
+      assert.ok(html.includes('<div style="text-align:center"><span style="color:#b22;font-size:1.2em">赤</span></div></details>'));
+      assert.ok(html.includes('<table><tr><td>項目</td></tr></table>'));
+    }
+  }
+});
+
+test("Only permitted author attributes and styles are emitted", () => {
+  const body = '<span onclick="run()" style="color:red;position:fixed;background-color:url(x)">色</span> <a href="javascript:run()">無効</a> <a href="https://example.com">有効</a>\n\n</div>\n<details>本文';
+  const html = article({...post,body}, true);
+  assert.ok(html.includes('<span style="color:red">色</span> <a>無効</a> <a href="https://example.com">有効</a>'));
+  assert.ok(html.includes('&lt;/div&gt;'));
+  assert.ok(html.includes('<details>本文</details>'));
+});
+
+test("Markdown examples preserve markup and provider URLs as text", () => {
+  const body = '`<mark>例</mark>`\n\n`<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>`\n\n~~~html\n<details>\nhttps://youtu.be/dQw4w9WgXcQ\n</details>\n~~~';
+  const html = article({...post,body}, true);
+  assert.ok(html.includes('<code>&lt;mark&gt;例&lt;/mark&gt;</code>'));
+  assert.ok(html.includes('<code>&lt;iframe'));
+  assert.ok(html.includes('&lt;details&gt;\nhttps://youtu.be/dQw4w9WgXcQ\n&lt;/details&gt;'));
+  assert.doesNotMatch(html, /<iframe/);
+});
