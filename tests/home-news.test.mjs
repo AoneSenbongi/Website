@@ -28,7 +28,8 @@ for (const path of ["/", "/en/"]) test("News follows blog publication " + path, 
   assert.ok(!html.includes("Diary title"));
   assert.equal(html.split("/blog/sample/").length, 2);
   const dates = [...html.matchAll(/class="news-date" datetime="([^"]+)"/g)].map(m => m[1]);
-  assert.deepEqual(dates.slice(0,4), ["2026-12-15","2026-10-18","2026-10-16","2026-09-29"]);
+  const manualDates = [...template.matchAll(/class="news-date" datetime="([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(dates, [...manualDates, "2026-12-15"].sort().reverse());
   assert.equal(html.split('class="news-archive"')[0].split('class="news-date"').length, 4);
   db.exec("UPDATE posts SET status='draft' WHERE id='1'");
   assert.equal(await (await home()).text(), template);
