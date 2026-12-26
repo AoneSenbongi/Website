@@ -5,6 +5,9 @@ import assert from 'node:assert/strict';
 import {page as renderPage,adminPage,article,diary} from '../worker/pages.mjs';
 const template=await readFile('blog/index.html','utf8');
 const posts=[{id:'blog',kind:'blog',title:'記事',slug:'article',body:'保存済み',status:'draft',updated_at:1},{id:'diary',kind:'diary',title:'2026-11-04',slug:'day',entry_date:'2026-11-04',body:'保存済み',status:'draft',updated_at:1}];
+for(const kind of ['blog','diary']){
+ for(let i=0;i<6;i++) posts.push({...posts.find(post=>post.kind===kind),id:kind+i,title:'追加記事'+i});
+}
 let authorized=true,csrf=1,outage=false,writes=0,origin;
 const server=createServer(async(req,res)=>{
  try{
@@ -44,6 +47,23 @@ const browser=await chromium.launch({channel:'msedge',headless:true});
 try{
  const context=await browser.newContext();const p=await context.newPage();p.setDefaultTimeout(6000);
  await p.goto(origin+'/admin/');await p.locator('#preview:not([disabled])').waitFor();
+ for(const width of [320,390,760,768,1366]){
+  await p.setViewportSize({width,height:800});
+  for(const kind of ['blog','diary','comments']){
+   await p.locator('[data-tab='+kind+']').click();
+   if(kind!=='comments')await p.locator('.admin-row').first().click();
+   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width,kind+' at '+width);
+   if(kind==='comments')continue;
+   const list=await p.locator('#posts').boundingBox();
+   const editor=await p.locator('.writing-editor').boundingBox();
+   if(width<=760){
+    assert.ok(editor.y>=list.y+list.height);
+    assert.ok(await p.locator('#posts').evaluate(el=>el.scrollWidth>el.clientWidth));
+   }else{
+    assert.ok(editor.x>=list.x+list.width);
+   }
+  }
+ }
  const login=async()=>{const opened=context.waitForEvent('page');await p.locator('#save-notice .reauth-link').click();const tab=await opened;await tab.waitForLoadState();await tab.close();};
  for(const kind of ['blog','diary']){
   await p.locator(`[data-tab=${kind}]`).click();await p.locator('.admin-row').first().click();

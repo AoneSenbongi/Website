@@ -1119,7 +1119,7 @@ summary {
     gap: 0.8rem;
   }
   .writing-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
     padding-top: 1.25rem;
   }
