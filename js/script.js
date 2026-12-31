@@ -57,7 +57,11 @@ function normalizePath(pathname) {
   return pathname.replace(/\/index\.html$/, "/").replace(/\.html$/, "");
 }
 
-let normalizedPath = normalizePath(window.location.pathname);
+// On Windows file URLs, the first path segment is the drive, not a site section.
+const localCanonical = window.location.protocol === "file:"
+  ? document.querySelector('link[rel="canonical"]')?.href
+  : null;
+let normalizedPath = normalizePath(new URL(localCanonical || window.location.href).pathname);
 let pagePath = isEnglishPage
   ? normalizedPath.replace(/^\/en(?=\/|$)/, "") || "/"
   : normalizedPath;
@@ -406,7 +410,7 @@ if (closeMenu) {
 
 function updateRouteState() {
   document.querySelectorAll(".pc-nav > a, .hamburger-menu > a").forEach((link) => {
-    const rawLinkPath = normalizePath(new URL(link.href, window.location.href).pathname);
+    const rawLinkPath = normalizePath(new URL(link.getAttribute("href"), localCanonical || window.location.href).pathname);
     const linkPath = rawLinkPath.replace(/^\/en(?=\/|$)/, "") || "/";
     const isHome = linkPath === "/" && pagePath === "/";
     const section = linkPath.split("/").filter(Boolean)[0];
