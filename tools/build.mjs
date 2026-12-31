@@ -23,7 +23,7 @@ const tracked = execFileSync("git", ["ls-files", "-z"], {
 const allowed = tracked
   .filter((p) => existsSync(path.join(root, p)))
   .filter((p) =>
-    /^(?:index\.html|404\.html|robots\.txt|sitemap\.xml|(?:blog|diary|contact|css|en|images|js|project|research)\/.*\.(?:html|css|js|png|jpg|jpeg|webp|ico|svg|pdf))$/.test(
+    /^(?:index\.html|404\.html|meltype\/privacy\/index\.html|robots\.txt|sitemap\.xml|(?:blog|diary|contact|css|en|images|js|project|research)\/.*\.(?:html|css|js|png|jpg|jpeg|webp|ico|svg|pdf))$/.test(
       p,
     ),
   );
